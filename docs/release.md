@@ -13,7 +13,8 @@ Cómo se publica una versión de ChurrOS y por dónde se distribuye. El proceso 
   - `README.md`: la tabla de ediciones, la sección de descarga y la línea final con la versión del proyecto.
 
   `etc/skel/.config/` y el branding de Calamares son rutas protegidas en `AGENTS.md`: en un release solo se cambia el número de versión. Antes del commit, `git grep -n '<versión anterior>'` muestra lo que falte (revisa los falsos positivos).
-- Tags existentes incluyen `v0.1.1`, `v0.4.0`, `v0.6`, `v1.0` (ligero, sin anotar), `v1.3`, `v1.4` y `v1.5`. La release GitHub `v1.5` se publicó el 9 de noviembre de 2026 y adjunta `SHA256SUMS-1.5`, no las ISO (la `v1.4`, del 26 de octubre, adjunta `SHA256SUMS`). Las versiones 0.7, 1.1 y 1.2 se publicaron sin tag.
+- Tags existentes: `v0.1.1`, `v0.4.0`, `v0.6`, `v1.0` (ligero, sin anotar), `v1.3`, `v1.4`, `v1.5` y de `v1.5.1` a `v1.5.7`. Las versiones 0.7, 1.1 y 1.2 se publicaron sin tag. Los tags `v1.5.5`, `v1.5.6` y `v1.5.7` se crearon el 28 de noviembre de 2026, después de publicar esas versiones, sobre el merge de su PR de release.
+- Releases GitHub de la distro: `v0.1.1`, `v0.4.0`, `v0.6`, `v1.0`, `v1.4`, `v1.5` y `v1.5.7` (la última, del 28 de noviembre de 2026). De la 1.5.1 a la 1.5.6 no hay release GitHub. La `v1.5.7` adjunta `SHA256SUMS-1.5.7` y sus notas enlazan las ISO, sus listas de paquetes y las sumas del servidor (paso 8); la `v1.5` adjunta `SHA256SUMS-1.5` y la `v1.4`, `SHA256SUMS`. Ninguna adjunta las ISO.
 
 ## Checklist
 
@@ -67,13 +68,13 @@ git push origin vX.Y
 
 Antes de subir nada, `scripts/upload-release.py --iso-only` comprueba cada ISO: el nombre tiene que ser `ChurrOS-<versión>-<edición>-<arch>.iso` y coincidir con lo que lleva dentro (`VERSION_ID` de os-release, `/etc/churros-edition` y la arquitectura de `airootfs.sfs`, leídos sin montar la imagen; necesita `xorriso` y `squashfs-tools`). También comprueba que `SHA256SUMS` lista cada ISO una sola vez. Si algo no cuadra, no se sube ninguna.
 
-Junto a cada ISO sube su **inventario de paquetes**, `ChurrOS-<versión>-<edición>-<arch>.paquetes.txt` (#339). Sale de la propia imagen: `pkglist.<arch>.txt`, que mkarchiso escribe en la ISO a partir de la base de pacman del sistema ya construido, no de las listas `archiso/packages.*`. La cabecera lo liga a la ISO (nombre, versión, edición, arquitectura y SHA-256) y debajo va una línea `nombre versión` por paquete. Calamares, que se instala sin pacman, y los programas de ChurrOS no aparecen. Una línea que no sea `paquete versión` (una ruta, por ejemplo), un paquete repetido o una lista vacía paran la subida. Para subir solo los inventarios de una versión ya publicada: `scripts/upload-release.py --packages-only`. Para ver qué cambió entre dos versiones:
+Junto a cada ISO sube su **inventario de paquetes**, `ChurrOS-<versión>-<edición>-<arch>.paquetes.txt` (#339). Sale de la propia imagen: `pkglist.<arch>.txt`, que mkarchiso escribe en la ISO a partir de la base de pacman del sistema ya construido, no de las listas `archiso/packages.*`. La cabecera lo liga a la ISO (nombre, versión, edición, arquitectura y SHA-256) y debajo va una línea `nombre versión` por paquete. Calamares, que se instala sin pacman, y los programas de ChurrOS no aparecen. Una línea que no sea `paquete versión` (una ruta, por ejemplo), un paquete repetido o una lista vacía paran la subida. Para subir solo los inventarios de una versión ya publicada: `scripts/upload-release.py --packages-only`. Las listas existen desde la 1.5.7 (las ISO anteriores no las tienen publicadas). Para ver qué cambió entre dos versiones:
 
 ```bash
-diff <(grep -v '^#' ChurrOS-1.5.5-niri-x86_64.paquetes.txt) <(grep -v '^#' ChurrOS-1.5.7-niri-x86_64.paquetes.txt)
+diff <(grep -v '^#' ChurrOS-1.5.7-niri-x86_64.paquetes.txt) <(grep -v '^#' ChurrOS-1.5.8-niri-x86_64.paquetes.txt)
 ```
 
-Un único `SHA256SUMS` cubre todas las ISO de la versión. `scripts/upload-release.py --iso-only` lo genera y sube además una copia `SHA256SUMS-<versión>`, que no reemplaza ninguna publicación posterior: así las ISO anteriores, que el historial de la web sigue enlazando, se pueden seguir verificando (al publicar la 1.5.5 se reemplazó `SHA256SUMS` y las ISO 1.5 se quedaron sin suma en el servidor). La release v1.5 incluye el manifiesto (como `SHA256SUMS-1.5`), que también está publicado en el servidor oficial:
+Un único `SHA256SUMS` cubre todas las ISO de la versión. `scripts/upload-release.py --iso-only` lo genera y sube además una copia `SHA256SUMS-<versión>`, que no reemplaza ninguna publicación posterior: así las ISO anteriores, que el historial de la web sigue enlazando, se pueden seguir verificando (al publicar la 1.5.5 se reemplazó `SHA256SUMS` y las ISO 1.5 se quedaron sin suma en el servidor). Las releases v1.5 y v1.5.7 adjuntan el suyo (`SHA256SUMS-1.5`, `SHA256SUMS-1.5.7`), que también está publicado en el servidor oficial:
 
 ```bash
 cd release/iso
@@ -82,7 +83,7 @@ sha256sum -c SHA256SUMS
 cd ../..
 ```
 
-**Estado actual: pendiente.** Las ISO 1.5 tienen un `SHA256SUMS` disponible tanto en el servidor oficial como adjunto a la GitHub Release v1.5 (como `SHA256SUMS-1.5`). El manifiesto OTA (`updates.json`) sí va firmado con minisign desde la 1.5; el de las ISO, no. El manifiesto no está firmado y no hay una cadena de confianza publicada: una suma compartida por el mismo publicador no autentica el origen. No se debe anunciar autenticidad verificada hasta completar y probar esa cadena de confianza. Una suma SHA-256 descargada del mismo servidor detecta corrupción accidental, pero no protege contra la sustitución coordinada de ISO y suma. Antes de una publicación estable, custodiar una clave de firma offline o en un servicio de firma aprobado, registrar su huella en un canal independiente, firmar el manifiesto de sumas y verificar la firma desde otra instalación antes de publicar. Nunca añadir una clave privada al repositorio, a la ISO o al CI como texto plano.
+**Estado actual: pendiente.** Las ISO 1.5 y 1.5.7 tienen su `SHA256SUMS-<versión>` tanto en el servidor oficial como adjunto a su GitHub Release. El manifiesto OTA (`updates.json`) sí va firmado con minisign desde la 1.5; el de las ISO, no. El manifiesto no está firmado y no hay una cadena de confianza publicada: una suma compartida por el mismo publicador no autentica el origen. No se debe anunciar autenticidad verificada hasta completar y probar esa cadena de confianza. Una suma SHA-256 descargada del mismo servidor detecta corrupción accidental, pero no protege contra la sustitución coordinada de ISO y suma. Antes de una publicación estable, custodiar una clave de firma offline o en un servicio de firma aprobado, registrar su huella en un canal independiente, firmar el manifiesto de sumas y verificar la firma desde otra instalación antes de publicar. Nunca añadir una clave privada al repositorio, a la ISO o al CI como texto plano.
 
 ### 5. Subir las ISO
 
@@ -148,7 +149,7 @@ Después de subirlo, comprueba la actualización desde un sistema instalado con 
 
 ### 8. GitHub Release
 
-GitHub Releases solo admite ficheros de [menos de 2 GiB](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases). Las ISO 1.5 se distribuyen desde download.churroslinux.org; la release GitHub v1.5 adjunta `SHA256SUMS-1.5`, no las ISO. En futuros tags, adjunta el manifiesto y los `.torrent`; publica la imagen en un canal que admita su tamaño.
+GitHub Releases solo admite ficheros de [menos de 2 GiB](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases). Las ISO se distribuyen desde download.churroslinux.org; las releases GitHub adjuntan `SHA256SUMS-<versión>`, no las ISO, y desde la v1.5.7 sus notas las enlazan. En futuros tags, adjunta el manifiesto y los `.torrent`; publica la imagen en un canal que admita su tamaño.
 
 - Notas: cambios, enlaces de descarga y dónde está el código fuente (paso 9).
 - `SHA256SUMS` y los `.torrent`. Adjunta una firma del manifiesto solo cuando la clave pública de confianza esté publicada y los destinatarios puedan verificarla.
@@ -184,15 +185,15 @@ Canales actuales:
 
 | Canal | Contenido | Versiones |
 |-------|-----------|-----------|
-| [download.churroslinux.org](https://download.churroslinux.org/) | ISO y bundles OTA (`/churros/`) | ISO 1.5 Niri y XFCE (x86_64), publicada el 9-nov-2026; bundles OTA 1.5 firmados en `/churros/x86_64/` y copia en `/churros/` para la 1.4 |
+| [download.churroslinux.org](https://download.churroslinux.org/) | ISO y bundles OTA (`/churros/`) | ISO Niri y XFCE (x86_64) de la 1.5, la 1.5.5 y la 1.5.7 (la 1.5.6 solo salió como actualización, sin ISO), cada una con su `SHA256SUMS-<versión>`; listas de paquetes desde la 1.5.7; bundles OTA 1.5.7 firmados en `/churros/x86_64/` y copia en `/churros/` para la 1.4 |
 | [SourceForge](https://sourceforge.net/projects/churr-os/files/) | ISO | v0.6, v0.7 y v1.0 |
 | Internet Archive | ISO, un item por versión | v0.6, v0.7 y v1.0 |
 | BitTorrent | `.torrent` en download.churroslinux.org, con web seeds en Internet Archive y SourceForge | v0.6, v0.7 y v1.0 |
-| [GitHub Releases](https://github.com/ChurrOS-GNU-Linux/ChurrOS/releases) | v1.5 incluye `SHA256SUMS-1.5` sin ISO (v1.4, `SHA256SUMS`); ISO 7z solo en v0.1.1 y v0.6; bundle OTA en v1.0 | última release de distro: v1.5 |
+| [GitHub Releases](https://github.com/ChurrOS-GNU-Linux/ChurrOS/releases) | v1.5.7 y v1.5 incluyen su `SHA256SUMS-<versión>` sin ISO (v1.4, `SHA256SUMS`); ISO 7z solo en v0.1.1 y v0.6; bundle OTA en v1.0 | última release de distro: v1.5.7 |
 
 Problemas:
 
-- Las ISO 1.5 Niri y XFCE están en el directorio de descargas oficial. El índice publica `SHA256SUMS` para ambas y la GitHub Release v1.5 adjunta el manifiesto, pero las ISO no están adjuntas a GitHub Releases.
+- Las ISO no están adjuntas a GitHub Releases (no caben) ni, desde la 1.5, en SourceForge o Internet Archive: el servidor oficial es el único canal de descarga, y si cae no hay otro (#314).
 - El manifiesto no tiene una firma verificable publicada. Descargar ISO y suma desde un mismo origen no autentica al publicador, aunque permite detectar daños accidentales. Confirma los nombres publicados y no asumas que versiones antiguas tienen la misma cobertura.
 - Los nombres publicados no siguen un formato (`…-v1.0.iso`, `…-1.0-xfce.iso`, `…-niri-1.2.iso`, `…-Niri-1.3.iso`, `…-Xfce-1,3.iso`).
 
