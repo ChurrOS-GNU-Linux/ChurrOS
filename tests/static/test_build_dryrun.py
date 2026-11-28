@@ -221,7 +221,7 @@ class Sandbox:
         return sorted(e for e in entries if not self.persistent(e[3:], allow_work))
 
     def build(self, *args: str, pkg_arch: str = "x86_64", mkarchiso: str = "ok",
-              container: bool = False) -> BuildResult:
+              container: bool = False, extra_env: dict | None = None) -> BuildResult:
         self.runs += 1
         log = self.logs / f"run{self.runs}"
         log.mkdir()
@@ -240,6 +240,7 @@ class Sandbox:
             # Lo que exporta scripts/lib/container.sh dentro del contenedor.
             cargo_target = self.repo / "rust/target/container-aarch64"
             env.update(CHURROS_IN_CONTAINER="1", CARGO_TARGET_DIR=str(cargo_target))
+        env.update(extra_env or {})
         result = subprocess.run(
             ["bash", "churros", "build", *args], cwd=self.repo, env=env, text=True,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120,
@@ -580,6 +581,53 @@ class BuildDryRunTest(unittest.TestCase):
         changed = sorted(key for key in before.keys() | after.keys() if before.get(key) != after.get(key))
         self.assertEqual(changed, [], "el segundo build dio a mkarchiso otra cosa en: " + ", ".join(changed[:20]))
         self.assert_clean(second)
+
+    def test_each_iso_gets_its_provenance(self):
+        """#335: al lado de cada ISO, de dónde salió, ligado a su sha256 y sin datos del equipo."""
+        item = testlib.edition("niri", "x86_64")
+        image = "localhost/churros-builder@sha256:" + "f" * 64
+        result = self.box.build(*build_args(item), extra_env={"CHURROS_BUILD_IMAGE": image})
+        self.assert_no_problems(self.check_build(item, result), "build niri/x86_64")
+        iso = self.box.repo / "out/ChurrOS-dryrun-x86_64.iso"
+        record = self.box.repo / "out/ChurrOS-dryrun-x86_64.procedencia.txt"
+        self.assertTrue(record.is_file(), "[iso-provenance] el build no deja la procedencia al lado de la ISO")
+        text = record.read_text(encoding="utf-8")
+        fields = dict(line.split(": ", 1) for line in text.splitlines() if ": " in line and not line.startswith(("#", " ")))
+        import hashlib
+        expected = {
+            "sha256": hashlib.sha256(iso.read_bytes()).hexdigest(),
+            "version": (testlib.ROOT / "VERSION").read_text(encoding="utf-8").strip(),
+            "edicion": "niri", "arquitectura": "x86_64",
+            "commit": "0123456789abcdef0123456789abcdef01234567", "arbol": "limpio",
+            "source_date_epoch": "1700000000",
+        }
+        for key, value in expected.items():
+            self.assertEqual(fields.get(key), value, f"[iso-provenance] campo {key}: {text}")
+        self.assertRegex(fields.get("construida", ""), r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+        self.assertIn("  archiso 1.0-1", text, "faltan las versiones de las herramientas")
+        self.assertIn("no es un build reproducible", text, "no se puede llamar reproducible a un build no comparado")
+        # Nada del equipo que construyó: ni usuario, ni rutas, ni nombre de la máquina.
+        user = os.environ.get("USER") or getpass.getuser()
+        for secret in (str(self.box.tmp), str(self.box.home), f"/home/{user}", platform.node()):
+            if len(secret) >= 4:
+                self.assertNotIn(secret, text, f"[iso-provenance] la procedencia filtra {secret!r}")
+
+        # En el contenedor, la imagen que lo construyó (la pasa el wrapper del host).
+        pi = testlib.edition("pi", "aarch64")
+        inside = self.box.build(*build_args(pi), pkg_arch="aarch64", container=True,
+                                extra_env={"CHURROS_BUILD_IMAGE": image})
+        self.assertEqual(inside.code, 0, inside.describe())
+        pi_text = (self.box.repo / "out/ChurrOS-dryrun-aarch64.procedencia.txt").read_text(encoding="utf-8")
+        self.assertIn(f"entorno: contenedor {image}", pi_text, "[iso-provenance] no dice en qué imagen se construyó")
+        self.assertIn("edicion: pi", pi_text)
+        self.assertIn("arquitectura: aarch64", pi_text)
+
+        dirty = self.box.build(*build_args(item), extra_env={"DRYRUN_GIT_STATUS": " M README.md\n"})
+        self.assertEqual(dirty.code, 0, dirty.describe())
+        dirty_text = record.read_text(encoding="utf-8")
+        self.assertIn("arbol: con cambios sin commitear", dirty_text,
+                      "[iso-provenance] una ISO con cambios sin commitear pasa por salida del commit")
+        self.assertIn("entorno: host", dirty_text)
 
     def test_known_build_hazards(self):
         """Builds interrumpidos (SIGKILL) y builds de varias arquitecturas seguidos.

@@ -43,11 +43,17 @@ mkdir -p release/iso
 ./churros build --edition niri
 ./churros run --fresh            # pruebas de la lista siguiente
 mv out/ChurrOS-*-x86_64.iso "release/iso/ChurrOS-$V-niri-x86_64.iso"
+mv out/ChurrOS-*-x86_64.procedencia.txt "release/iso/ChurrOS-$V-niri-x86_64.procedencia.txt"
 
 ./churros build --edition xfce
 ./churros run --fresh
 mv out/ChurrOS-*-x86_64.iso "release/iso/ChurrOS-$V-xfce-x86_64.iso"
+mv out/ChurrOS-*-x86_64.procedencia.txt "release/iso/ChurrOS-$V-xfce-x86_64.procedencia.txt"
 ```
+
+Cada build deja al lado de la ISO su **procedencia** (`<ISO>.procedencia.txt`, #335): el SHA-256 de la ISO, la versión, la edición y la arquitectura, el commit y si el árbol tenía cambios sin commitear, `SOURCE_DATE_EPOCH` y la hora del build, el entorno (en el contenedor, la imagen exacta por su id, actualizada con `pacman -Syu` al empezar), las versiones de archiso, pacman, squashfs-tools, libisoburn, grub y rust del equipo que construye (lo que va dentro de la ISO, como el kernel o mkinitcpio, está en su lista de paquetes), y el SHA-256 de cada paquete local de `archiso/packages/`. La lista completa de paquetes va dentro de la propia ISO. No guarda usuario, nombre de la máquina, rutas ni variables de entorno. Renómbrala con la ISO: la liga su SHA-256, y `upload-release.py` solo la sube si cuadra con la ISO (SHA-256, versión, edición y arquitectura). Si falta, avisa y sube la ISO igual, porque las ISO anteriores a #335 no la tienen.
+
+Ojo con lo que **no** es: Arch Linux es rolling, así que con el mismo commit y las mismas herramientas otro día salen otros paquetes. La procedencia dice de dónde salió una ISO; nadie ha comprobado que dos builds den la misma imagen bit a bit, así que no es un build reproducible y no hay que presentarlo así.
 
 Formato del nombre: `ChurrOS-<versión>-<edición>-<arch>.iso`, con la edición en minúsculas, sin espacios ni comas. `release/` está en `.gitignore`.
 
@@ -68,7 +74,7 @@ git push origin vX.Y
 
 Antes de subir nada, `scripts/upload-release.py --iso-only` comprueba cada ISO: el nombre tiene que ser `ChurrOS-<versión>-<edición>-<arch>.iso` y coincidir con lo que lleva dentro (`VERSION_ID` de os-release, `/etc/churros-edition` y la arquitectura de `airootfs.sfs`, leídos sin montar la imagen; necesita `xorriso` y `squashfs-tools`). También comprueba que `SHA256SUMS` lista cada ISO una sola vez. Si algo no cuadra, no se sube ninguna.
 
-Junto a cada ISO sube su **inventario de paquetes**, `ChurrOS-<versión>-<edición>-<arch>.paquetes.txt` (#339). Sale de la propia imagen: `pkglist.<arch>.txt`, que mkarchiso escribe en la ISO a partir de la base de pacman del sistema ya construido, no de las listas `archiso/packages.*`. La cabecera lo liga a la ISO (nombre, versión, edición, arquitectura y SHA-256) y debajo va una línea `nombre versión` por paquete. Calamares, que se instala sin pacman, y los programas de ChurrOS no aparecen. Una línea que no sea `paquete versión` (una ruta, por ejemplo), un paquete repetido o una lista vacía paran la subida. Para subir solo los inventarios de una versión ya publicada: `scripts/upload-release.py --packages-only`. Las listas existen desde la 1.5.7 (las ISO anteriores no las tienen publicadas). Para ver qué cambió entre dos versiones:
+Junto a cada ISO sube su procedencia, si la tiene (ver arriba), y su **inventario de paquetes**, `ChurrOS-<versión>-<edición>-<arch>.paquetes.txt` (#339). Sale de la propia imagen: `pkglist.<arch>.txt`, que mkarchiso escribe en la ISO a partir de la base de pacman del sistema ya construido, no de las listas `archiso/packages.*`. La cabecera lo liga a la ISO (nombre, versión, edición, arquitectura y SHA-256) y debajo va una línea `nombre versión` por paquete. Calamares, que se instala sin pacman, y los programas de ChurrOS no aparecen. Una línea que no sea `paquete versión` (una ruta, por ejemplo), un paquete repetido o una lista vacía paran la subida. Para subir solo los inventarios de una versión ya publicada: `scripts/upload-release.py --packages-only`. Las listas existen desde la 1.5.7 (las ISO anteriores no las tienen publicadas). Para ver qué cambió entre dos versiones:
 
 ```bash
 diff <(grep -v '^#' ChurrOS-1.5.7-niri-x86_64.paquetes.txt) <(grep -v '^#' ChurrOS-1.5.8-niri-x86_64.paquetes.txt)

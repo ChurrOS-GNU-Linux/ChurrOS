@@ -1,0 +1,38 @@
+# #335: build.sh deja al lado de cada ISO de dónde salió, ligado a su sha256,
+# y upload-release.py solo sube la que corresponde a esa ISO.
+
+[[mutation]]
+name = "build.sh: la ISO sale sin procedencia"
+file = "scripts/cli/build.sh"
+find = "    if [ -f \"$iso\" ]; then write_provenance \"$iso\"; fi"
+replace = "    :"
+caught_by = "tests.static.test_build_dryrun"
+expect = "[iso-provenance]"
+why = "Meses después no se sabría de qué commit, con qué herramientas ni en qué contenedor salió la ISO publicada."
+
+[[mutation]]
+name = "build.sh: la procedencia dice «limpio» aunque haya cambios sin commitear"
+file = "scripts/cli/build.sh"
+find = "elif [ -z \"$(git status --porcelain --untracked-files=no 2>/dev/null)\" ]; then"
+replace = "elif true; then"
+caught_by = "tests.static.test_build_dryrun"
+expect = "[iso-provenance]"
+why = "Una ISO construida con cambios locales parecería salir solo del commit, que no la reproduce."
+
+[[mutation]]
+name = "build.sh: la procedencia no dice en qué imagen de contenedor se construyó"
+file = "scripts/cli/build.sh"
+find = "echo \"entorno: contenedor ${CHURROS_BUILD_IMAGE:-desconocido} (actualizado con pacman -Syu al empezar)\""
+replace = "echo \"entorno: contenedor\""
+caught_by = "tests.static.test_build_dryrun"
+expect = "[iso-provenance]"
+why = "El contenedor es el entorno real del build: sin su imagen no se puede volver a él."
+
+[[mutation]]
+name = "upload-release: sube la procedencia sin comprobar el sha256"
+file = "scripts/upload-release.py"
+find = "    expected = {\"sha256\": sha256}"
+replace = "    expected = {}"
+caught_by = "tests.static.test_upload_release"
+expect = "[provenance-bound]"
+why = "Se publicaría junto a la ISO la procedencia de otro build con el mismo nombre."

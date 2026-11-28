@@ -258,5 +258,47 @@ class PackageInventory(unittest.TestCase):
             self.assertEqual(upload.read_iso_pkglist(bare), (None, None), "una ISO sin pkglist no se inventa una")
 
 
+
+class Provenance(unittest.TestCase):
+    """#335: la procedencia que escribe build.sh solo se sube junto a su ISO."""
+
+    ISO = "ChurrOS-1.5.8-niri-x86_64.iso"
+    RECORD = ("# Procedencia de ChurrOS-2026.12.01-x86_64.iso (#335)\n"
+              "sha256: {sha}\nversion: 1.5.8\nedicion: niri\narquitectura: x86_64\n"
+              "commit: 0123abc\narbol: limpio\nherramientas:\n  archiso 87-1\n")
+
+    def test_matching_record_is_accepted(self):
+        upload = load_upload_release()
+        self.assertEqual(upload.provenance_problems(self.ISO, "a" * 64, self.RECORD.format(sha="a" * 64)), [])
+        self.assertEqual(upload.provenance_name(self.ISO), "ChurrOS-1.5.8-niri-x86_64.procedencia.txt")
+
+    def test_a_record_of_another_build_is_refused(self):
+        upload = load_upload_release()
+        other = upload.provenance_problems(self.ISO, "a" * 64, self.RECORD.format(sha="b" * 64))
+        self.assertTrue(any("sha256" in p for p in other), f"[provenance-bound] {other}")
+        renamed = upload.provenance_problems("ChurrOS-1.5.8-xfce-x86_64.iso", "a" * 64,
+                                             self.RECORD.format(sha="a" * 64))
+        self.assertTrue(any("edicion" in p for p in renamed), f"[provenance-bound] {renamed}")
+
+    def test_upload_picks_records_next_to_the_isos(self):
+        upload = load_upload_release()
+        with tempfile.TemporaryDirectory() as tmp:
+            iso = Path(tmp) / self.ISO
+            iso.write_bytes(b"iso")
+            xfce = Path(tmp) / "ChurrOS-1.5.8-xfce-x86_64.iso"
+            xfce.write_bytes(b"otra")
+            sums = upload.iso_sums_text([iso, xfce])
+            digest = sums.split()[0]
+            (Path(tmp) / upload.provenance_name(self.ISO)).write_text(self.RECORD.format(sha=digest))
+            found, problems, missing = upload.iso_provenances([iso, xfce], sums)
+            self.assertEqual([p.name for p in found], ["ChurrOS-1.5.8-niri-x86_64.procedencia.txt"])
+            self.assertEqual(problems, [])
+            self.assertEqual(missing, [xfce.name], "sin procedencia se avisa, no se inventa")
+            (Path(tmp) / upload.provenance_name(self.ISO)).write_text(self.RECORD.format(sha="0" * 64))
+            found, problems, _ = upload.iso_provenances([iso, xfce], sums)
+            self.assertEqual(found, [], "[provenance-bound] se subiría la procedencia de otro build")
+            self.assertTrue(problems)
+
+
 if __name__ == "__main__":
     unittest.main()
