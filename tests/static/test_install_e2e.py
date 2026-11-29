@@ -5,9 +5,14 @@ si el sistema instalado quedó limpio, se prueba aquí con entradas fijas.
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 from pathlib import Path
+import re
+import subprocess
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -109,6 +114,12 @@ class InstalledSystem(unittest.TestCase):
         self.assertEqual(e2e.active_nopasswd(sudoers), ["churros ALL=(ALL) NOPASSWD: ALL"],
                          "[e2e-installed] la regla del Live sin comentar tiene que salir")
 
+    def test_regreet_remembers_the_last_user(self):
+        self.assertFalse(e2e.regreet_remembers(""))
+        self.assertTrue(e2e.regreet_remembers('last_user = "prueba"\n\n[user_to_last_sess]\nprueba = "Niri"\n'),
+                        "[e2e-installed] en el segundo arranque ReGreet ya pide la contraseña: Intro la enviaría vacía")
+        self.assertFalse(e2e.regreet_remembers('[user_to_last_sess]\nprueba = "Niri"\n'))
+
     def test_leaked_host_keys(self):
         live = "ssh-ed25519 AAAAlive root@churros\nssh-rsa AAAArsa root@churros\n"
         self.assertEqual(e2e.leaked_host_keys(live, "ssh-ed25519 AAAAnueva root@pc\n"), [])
@@ -148,6 +159,105 @@ class BootWait(unittest.TestCase):
         self.assertEqual(e2e.wait_boot(SlowAgent(1, "degraded"), 60), (True, "degraded"))
         self.assertEqual(e2e.wait_boot(SlowAgent(1, "starting"), 60), (False, "starting"))
         self.assertEqual(e2e.wait_boot(SlowAgent(1, ""), 60), (False, ""))
+
+
+MANIFEST = {
+    "version": "1.5.7", "arch": "x86_64", "date": "2026-11-29",
+    "file": "churros-utils-1.5.7-x86_64.tar.zst", "sha256": "a" * 64,
+    "editions": {
+        "niri": {"file": "churros-utils-niri-1.5.7-x86_64.tar.zst", "sha256": "a" * 64},
+        "xfce": {"file": "churros-utils-xfce-1.5.7-x86_64.tar.zst", "sha256": "a" * 64},
+    },
+}
+
+
+class Upgrade(unittest.TestCase):
+    """[e2e-upgrade] Qué versión se ofrece y cuándo cuenta como actualizado."""
+
+    def test_offered_version(self):
+        self.assertEqual(e2e.offered_version("1.6", "1.5.7"), ("1.6", False))
+        self.assertEqual(e2e.offered_version("1.5.10", "1.5.9"), ("1.5.10", False),
+                         "[e2e-upgrade] las versiones se comparan por números, como sort -V del cliente")
+        self.assertEqual(e2e.offered_version("1.5.7", "1.5.7"), ("1.5.7.1", True),
+                         "[e2e-upgrade] con la misma versión el cliente no instalaría nada")
+        self.assertEqual(e2e.offered_version("1.5.6", "1.5.7"), ("1.5.7.1", True))
+
+    def test_offered_version_is_newer_for_the_client(self):
+        # El mismo version_gt que churros-update-utils (sort -V).
+        for bundle, installed in (("1.5.7", "1.5.7"), ("1.6", "1.5.7"), ("1.5.9", "1.5.10")):
+            offered, _ = e2e.offered_version(bundle, installed)
+            newest = subprocess.run(["sort", "-V"], input=f"{offered}\n{installed}\n", capture_output=True,
+                                    text=True, check=True).stdout.split()[-1]
+            self.assertEqual(newest, offered, f"[e2e-upgrade] el cliente no vería {offered} > {installed}")
+            self.assertRegex(offered, r"^[0-9]+(\.[0-9]+)*$")
+
+    def test_restamp_manifest(self):
+        new = e2e.restamp_manifest(MANIFEST, "1.5.7.1", "b" * 64)
+        self.assertEqual(new["version"], "1.5.7.1")
+        self.assertEqual(e2e.manifest_files(new), ["churros-utils-1.5.7.1-x86_64.tar.zst",
+                                                   "churros-utils-niri-1.5.7.1-x86_64.tar.zst",
+                                                   "churros-utils-xfce-1.5.7.1-x86_64.tar.zst"])
+        shas = {new["sha256"], *(entry["sha256"] for entry in new["editions"].values())}
+        self.assertEqual(shas, {"b" * 64}, "[e2e-upgrade] cada edición apunta al tarball reetiquetado")
+        self.assertEqual(MANIFEST["version"], "1.5.7", "no modifica el manifiesto original")
+        mixed = json.loads(json.dumps(MANIFEST))
+        mixed["editions"]["xfce"]["sha256"] = "c" * 64
+        with self.assertRaises(ValueError):
+            e2e.restamp_manifest(mixed, "1.5.7.1", "b" * 64)
+
+    def test_update_problems(self):
+        ok = ("Comprobando utilidades de ChurrOS\nFirma del manifiesto verificada.\n"
+              "Utilidades de ChurrOS actualizadas a v1.5.7.1.\n")
+        self.assertEqual(e2e.update_problems(0, ok, "1.5.7.1"), [])
+        self.assertTrue(e2e.update_problems(1, ok, "1.5.7.1"))
+        self.assertTrue(e2e.update_problems(0, ok.replace("Firma del manifiesto verificada.\n", ""), "1.5.7.1"),
+                        "[e2e-upgrade] una actualización sin firma verificada no cuenta")
+        self.assertTrue(e2e.update_problems(0, "Firma del manifiesto verificada.\nUtilidades de ChurrOS al día (v1.5.7).\n", "1.5.7.1"),
+                        "[e2e-upgrade] «al día» no es haber actualizado")
+
+
+class PreviousIso(unittest.TestCase):
+    """[e2e-upgrade-iso] La ISO anterior de ./churros test --upgrade se comprueba
+    con la suma de su release de GitHub antes de usarla."""
+
+    def run_fetch(self, published_sum: str) -> tuple[subprocess.CompletedProcess, Path]:
+        text = (e2e.testlib.ROOT / "scripts/cli/test.sh").read_text()
+        match = re.search(r"(?ms)^    fetch_previous_iso\(\) \{\n.*?^    \}\n", text)
+        self.assertIsNotNone(match, "test.sh ya no define fetch_previous_iso")
+        tmp = Path(tempfile.mkdtemp(prefix="churros-prev-iso-"))
+        self.addCleanup(subprocess.run, ["rm", "-rf", str(tmp)])
+        stubs = tmp / "bin"
+        stubs.mkdir()
+        # curl falso: la ISO es "iso\n"; SHA256SUMS lleva la suma que diga la prueba.
+        (stubs / "curl").write_text(
+            "#!/bin/sh\nout=''\nwhile [ $# -gt 0 ]; do case $1 in -o) out=$2; shift;; esac; last=$1; shift; done\n"
+            f"case $last in *SHA256SUMS*) printf '%s  ChurrOS-1.5.7-niri-x86_64.iso\\n' {published_sum} > \"$out\";;"
+            " *) printf 'iso\\n' > \"$out\";; esac\n")
+        (stubs / "curl").chmod(0o755)
+        env = dict(os.environ, PATH=f"{stubs}:{os.environ['PATH']}", UPGRADE_FROM="1.5.7")
+        result = subprocess.run(["bash", "-c", match.group(0) + "fetch_previous_iso"], cwd=tmp, env=env,
+                                capture_output=True, text=True, timeout=30)
+        return result, tmp / "out/anteriores/ChurrOS-1.5.7-niri-x86_64.iso"
+
+    def test_good_sum(self):
+        result, iso = self.run_fetch(hashlib.sha256(b"iso\n").hexdigest())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "out/anteriores/ChurrOS-1.5.7-niri-x86_64.iso")
+
+    def test_bad_sum_is_rejected_and_removed(self):
+        result, iso = self.run_fetch("0" * 64)
+        self.assertNotEqual(result.returncode, 0,
+                            "[e2e-upgrade-iso] una ISO que no coincide con su suma publicada no se usa")
+        self.assertFalse(iso.exists(), "[e2e-upgrade-iso] la ISO mala se borra para que no se reutilice")
+
+
+    def test_ci_cache_follows_the_previous_version(self):
+        text = (e2e.testlib.ROOT / "scripts/cli/test.sh").read_text()
+        version = re.search(r"(?m)^UPGRADE_FROM=([0-9.]+)$", text)
+        self.assertIsNotNone(version, "test.sh ya no fija UPGRADE_FROM")
+        workflow = (e2e.testlib.ROOT / ".github/workflows/iso.yml").read_text()
+        self.assertIn(f"key: churros-iso-anterior-{version.group(1)}-niri-x86_64", workflow,
+                      "[e2e-upgrade-iso] la caché de iso.yml guardaría la ISO de otra versión")
 
 
 class Keys(unittest.TestCase):

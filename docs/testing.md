@@ -12,6 +12,7 @@ ChurrOS se prueba en capas. Los tests estáticos, Rust, GUI, contenedor y polkit
 | ISO | `./churros test --iso [ISO]` | ~2 min | el producto final, sin arrancarlo | `iso.yml` nightly/manual; `iso-arm64.yml` nightly/manual |
 | Arranque | `./churros test --boot [ISO]` | 3 min con KVM | la sesión Live en QEMU, desde dentro | `iso.yml` nightly/manual |
 | Instalación | `./churros test --install [ISO]` | ~10 min con KVM | Calamares hasta el disco y el primer arranque del sistema instalado (niri, UEFI) | `iso.yml` nightly/manual, edición niri |
+| Actualización | `./churros test --upgrade [ISO]` | ~15 min con KVM | una 1.5.7 instalada se actualiza con el bundle del repositorio y vuelve a arrancar | `iso.yml` nightly/manual, edición niri |
 | Manual | `./churros run` | — | lo que todavía no se automatiza (ver abajo) | — |
 
 `CHURROS_STRICT=1` (y `CI=true`, que GitHub exporta) hace que una herramienta
@@ -30,6 +31,9 @@ obligar a instalarlo todo: `./install-deps.sh` instala lo necesario.
   `./churros run`.
 - Si tocas el instalador (`installer/`, la limpieza del Live, greetd o el
   arranque del sistema instalado): además `./churros test --install`.
+- Si tocas el canal de actualizaciones (`churros-update-utils`,
+  `build-churros-release.sh`, lo que lleva el bundle) o antes de publicar una
+  versión: `./churros test --upgrade`.
 
 `iso.yml` no corre en los PR. En cada ejecución nocturna construye, audita y arranca las ediciones x86_64 en `main`; también se puede lanzar manualmente eligiendo edición. La prueba BIOS depende del selector configurado en el workflow. Las pruebas estáticas conservan el selector por diff para validar la lógica, pero no crean un job de ISO para cada PR.
 
@@ -281,6 +285,49 @@ Límites: solo la edición niri x86_64 por UEFI. XFCE (otra sesión), server
 tarda unos 10 minutos; en `iso.yml` corre después del arranque UEFI de la
 edición niri. `tests/static/test_install_e2e.py` prueba sin VM lo que decide
 qué disco se borra y qué cuenta como sistema limpio.
+
+## Actualización desde la versión publicada
+
+`./churros test --upgrade [ISO]` (#429) usa la misma prueba con una tercera
+fase. Sin ISO, descarga la `UPGRADE_FROM` de `scripts/cli/test.sh` (hoy la
+1.5.7 niri) en `out/anteriores/` y la comprueba con el `SHA256SUMS-<versión>`
+adjunto a su release de GitHub, otro canal que el servidor de descargas: si
+no coincide, la borra y para. Construye en el contenedor el bundle del
+repositorio con `scripts/build-churros-release.sh`, firmado con una clave
+minisign desechable y en `out/ota-e2e/` (`CHURROS_RELEASE_OUT`), sin tocar
+`release/`. Después instala la ISO anterior y hace el primer arranque como
+`--install`.
+
+**Fase 3, actualización.** En el sistema instalado, y solo mientras dura:
+
+- `download.churroslinux.org` apunta a `127.0.0.1` en `/etc/hosts`, un
+  servidor HTTPS dentro del invitado (certificado propio, de confianza solo
+  ahí) sirve `churros/x86_64/`, y la clave pública fijada es la desechable;
+- si el bundle no tiene una versión mayor que la instalada (en `main`, antes
+  de cambiar `VERSION`), se reetiqueta como `<instalada>.1` y se vuelve a
+  firmar, porque `churros-update-utils` solo instala versiones más nuevas;
+- ejecuta como root el `churros-update-utils` **del sistema instalado**, el
+  de la versión anterior, que es el que usará la gente. Polkit y
+  `churros-pkexec` los prueba `polkit.yml`.
+
+Comprueba que el actualizador verificó la firma e instaló la versión, el
+snapshot `churros-utils-pre-<versión>`, que cada fichero del bundle quedó tal
+cual, que la clave pública vuelve a ser la oficial (la lleva el bundle) y que
+no quedan el servidor, el certificado ni la línea de `/etc/hosts`. Apaga,
+arranca otra vez solo el disco y comprueba la versión nueva, ninguna unidad
+fallida y el inicio de sesión real en ReGreet. Los artefactos añaden
+`actualizado/` y `actualizacion.txt` (la salida del actualizador); el
+resultado `fallo-actualizacion` es que el actualizador no terminó bien.
+
+```bash
+./churros test --upgrade                       # descarga la 1.5.7 y usa el bundle del repo
+python3 tests/vm/install_e2e.py out/anteriores/ChurrOS-1.5.7-niri-x86_64.iso --upgrade out/ota-e2e
+```
+
+No cubre la clave de releases real (no está en la CI), ni la actualización
+de paquetes con pacman (#141), ni el botón de Ajustes. Al publicar una
+versión nueva, `UPGRADE_FROM` pasa a ser esa versión, y la clave de la caché
+de `iso.yml` cambia con ella (lo comprueba `test_install_e2e`).
 
 ## Lo que todavía se prueba a mano
 

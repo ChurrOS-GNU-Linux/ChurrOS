@@ -151,7 +151,7 @@ El bundle lleva los binarios Rust con `deploy = true`, los scripts `churros-*` d
 
 Los sistemas instalados lo ven al buscar actualizaciones en Ajustes; el cliente elige el fichero de su edición y, si no la encuentra, el de `niri`. El timer diario de escritorio solo avisa de que hay versión nueva; la instalación la hace el usuario desde Ajustes, con su contraseña ([#142](https://github.com/ChurrOS-GNU-Linux/ChurrOS/issues/142)).
 
-Después de subirlo, comprueba la actualización desde un sistema instalado con la versión anterior.
+Antes de subirlo, `./churros test --upgrade` instala la versión anterior publicada (`UPGRADE_FROM` en `scripts/cli/test.sh`) y la actualiza con este mismo código (clave desechable, servidor dentro de la VM; ver [testing.md](testing.md#actualización-desde-la-versión-publicada)). Después de subirlo, comprueba la actualización real desde un sistema instalado con la versión anterior, que es lo único que prueba la clave de releases y el servidor. Al publicar, sube `UPGRADE_FROM` a la versión nueva.
 
 ### 8. GitHub Release
 

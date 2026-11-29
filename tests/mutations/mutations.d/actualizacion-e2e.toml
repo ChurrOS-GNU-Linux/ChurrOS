@@ -1,0 +1,75 @@
+# #429: la prueba de actualización decide qué versión ofrece al sistema
+# instalado y cuándo da la actualización por hecha. ./churros test --upgrade
+# parte de una ISO descargada: se comprueba con la suma de su release.
+
+[[mutation]]
+name = "install_e2e: compara versiones como texto"
+file = "tests/vm/install_e2e.py"
+find = "    if version_key(bundle) > version_key(installed):"
+replace = "    if bundle > installed:"
+caught_by = "tests.static.test_install_e2e"
+expect = "[e2e-upgrade]"
+why = "1.5.10 quedaría por debajo de 1.5.9 y la prueba reetiquetaría un bundle que el cliente sí aceptaría."
+
+[[mutation]]
+name = "install_e2e: no reetiqueta con la misma versión"
+file = "tests/vm/install_e2e.py"
+find = "    return f\"{installed}.1\", True"
+replace = "    return bundle, False"
+caught_by = "tests.static.test_install_e2e"
+expect = "[e2e-upgrade]"
+why = "El cliente diría «al día» y no instalaría nada: la prueba no probaría la actualización."
+
+[[mutation]]
+name = "install_e2e: el reetiquetado deja el sha256 viejo en las ediciones"
+file = "tests/vm/install_e2e.py"
+find = "        entry[\"sha256\"] = sha256"
+replace = "        pass"
+caught_by = "tests.static.test_install_e2e"
+expect = "[e2e-upgrade]"
+why = "El cliente descargaría el bundle de su edición y lo rechazaría por sha256."
+
+[[mutation]]
+name = "install_e2e: da por buena una actualización sin firma verificada"
+file = "tests/vm/install_e2e.py"
+find = "    if SIGNATURE_OK not in output:"
+replace = "    if False:"
+caught_by = "tests.static.test_install_e2e"
+expect = "[e2e-upgrade]"
+why = "Un actualizador que deja de verificar la firma pasaría la prueba."
+
+[[mutation]]
+name = "install_e2e: «al día» cuenta como actualizado"
+file = "tests/vm/install_e2e.py"
+find = "    if f\"Utilidades de ChurrOS actualizadas a v{version}.\" not in output:"
+replace = "    if False:"
+caught_by = "tests.static.test_install_e2e"
+expect = "[e2e-upgrade]"
+why = "La prueba pasaría sin que el cliente instalara nada."
+
+[[mutation]]
+name = "test.sh: --upgrade usa la ISO anterior sin comprobar su suma"
+file = "scripts/cli/test.sh"
+find = "        if ! (cd \"$dir\" && grep -F \"  $name\" \"SHA256SUMS-$UPGRADE_FROM\" | sha256sum -c --quiet - >&2); then"
+replace = "        if false; then"
+caught_by = "tests.static.test_install_e2e"
+expect = "[e2e-upgrade-iso]"
+why = "Una descarga corrupta o cambiada en el servidor se instalaría como si fuera la versión publicada."
+
+[[mutation]]
+name = "test.sh: --upgrade ejecuta la instalación sin la fase de actualización"
+file = "scripts/cli/test.sh"
+find = "            RUN_UPGRADE=1"
+replace = "            RUN_INSTALL=1"
+caught_by = "tests.static.test_repo_wiring"
+expect = "--upgrade"
+why = "./churros test --upgrade no construiría el bundle del repositorio que tiene que probar."
+
+[[mutation]]
+name = "install_e2e: no ve que ReGreet recuerda al último usuario"
+file = "tests/vm/install_e2e.py"
+find = "    return bool(re.search(r'(?m)^\\s*last_user\\s*=\\s*\"[^\"]+\"', state_toml))"
+replace = "    return False"
+caught_by = "tests.static.test_install_e2e"
+expect = "[e2e-installed]"
+why = "En el arranque tras actualizar, el Intro de más envía una contraseña vacía y el inicio de sesión falla aunque el sistema esté bien."
