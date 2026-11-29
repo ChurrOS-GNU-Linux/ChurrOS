@@ -6,7 +6,10 @@
 #   repo-add [-q] <db> <paquetes>    escribe churros.db/files como el real
 #   mksquashfs, xorriso, grub-mkstandalone, mkfs.fat, mcopy, mmd
 #                                    no hacen nada (solo las usa mkarchiso)
-#   cualquier otro nombre            prohibido: git, pacman, makepkg, curl...
+#   git rev-parse HEAD, git status --porcelain --untracked-files=no y
+#   pacman -Q <paquetes>               respuestas fijas (procedencia, #335)
+#   cualquier otro nombre            prohibido: makepkg, curl, el resto de
+#                                    git y pacman...
 #                                    En el ensayo no se descarga ni instala
 #                                    nada. Sale con 97 y queda registrado.
 set -euo pipefail
@@ -45,6 +48,20 @@ case "$name" in
         cp "$db" "$dir/$base.files.tar.gz"
         ln -sfn "$base.db.tar.gz" "$dir/$base.db"
         ln -sfn "$base.files.tar.gz" "$dir/$base.files"
+        ;;
+    git)
+        # Solo las dos consultas de solo lectura de la procedencia (#335).
+        case "$*" in
+            "rev-parse HEAD") echo "${DRYRUN_GIT_HEAD:-0123456789abcdef0123456789abcdef01234567}" ;;
+            "status --porcelain --untracked-files=no") printf '%s' "${DRYRUN_GIT_STATUS:-}" ;;
+            *) forbidden "solo se simulan git rev-parse HEAD y git status --porcelain" "$@" ;;
+        esac
+        ;;
+    pacman)
+        # pacman -Q <paquetes>: consulta la base local, no instala nada.
+        [ "${1:-}" = -Q ] || forbidden "solo se simula pacman -Q" "$@"
+        shift
+        for pkg in "$@"; do echo "$pkg 1.0-1"; done
         ;;
     mksquashfs | xorriso | grub-mkstandalone | mkfs.fat | mcopy | mmd)
         printf '%s %s\n' "$name" "$*" >> "$DRYRUN_LOG/tools.log"

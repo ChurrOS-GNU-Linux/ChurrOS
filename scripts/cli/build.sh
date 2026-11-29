@@ -142,7 +142,10 @@ if [ "$USE_CONTAINER" -eq 1 ] && ! churros_in_container; then
     container_ensure_image
     # La arquitectura ya resuelta en el host manda: dentro de un contenedor
     # emulado, uname -m daría la de la imagen.
-    container_run --privileged --upgrade -- \
+    # Procedencia (#335): qué imagen corrió el build. Dentro no se sabe.
+    BUILD_IMAGE="$CHURROS_CONTAINER_IMAGE@$("${CONTAINER_ENGINE[@]}" image inspect --format '{{.Id}}' \
+        "$CHURROS_CONTAINER_IMAGE" 2>/dev/null || echo desconocida)"
+    container_run --privileged --upgrade -e "CHURROS_BUILD_IMAGE=$BUILD_IMAGE" -- \
         bash scripts/cli/build.sh ${BUILD_ARGS[@]+"${BUILD_ARGS[@]}"} --arch "$TARGET_ARCH"
     exit 0
 fi
@@ -154,6 +157,17 @@ exec 9<.
 if ! flock -n 9; then
     echo "Error: ya hay otro build de ChurrOS ejecutándose en este checkout." >&2
     exit 1
+fi
+
+# Procedencia (#335): commit y si había cambios sin commitear, antes de que el
+# build toque el árbol (el trap lo deja como estaba, pero durante el build no).
+BUILD_COMMIT="$(git rev-parse HEAD 2>/dev/null || echo desconocido)"
+if [ "$BUILD_COMMIT" = desconocido ]; then
+    BUILD_TREE="desconocido"
+elif [ -z "$(git status --porcelain --untracked-files=no 2>/dev/null)" ]; then
+    BUILD_TREE="limpio"
+else
+    BUILD_TREE="con cambios sin commitear: la ISO no sale solo de ese commit"
 fi
 
 # x86_64 sigue en archiso/packages/. aarch64 tiene su propio directorio para
@@ -548,12 +562,57 @@ if [ -z "${SOURCE_DATE_EPOCH:-}" ]; then
         SOURCE_DATE_EPOCH="$(date +%s)"
     fi
 fi
+# write_provenance ISO: <ISO sin .iso>.procedencia.txt al lado (#335). Solo
+# lo que se puede afirmar: sin usuario, máquina, rutas ni entorno del runner.
+write_provenance() {
+    local iso="$1" out tools pkg
+    out="${iso%.iso}.procedencia.txt"
+    tools="$(pacman -Q archiso pacman squashfs-tools libisoburn grub rust 2>/dev/null || true)"
+    {
+        echo "# Procedencia de $(basename "$iso") (#335)"
+        echo "# Si renombras la ISO, renombra este fichero igual: lo liga el sha256."
+        echo "# Arch Linux es rolling: con los mismos datos, otro día salen otras versiones."
+        echo "# Esto dice de dónde salió la ISO; no es un build reproducible bit a bit."
+        echo "sha256: $(sha256sum "$iso" | cut -d' ' -f1)"
+        echo "version: $(cat VERSION 2>/dev/null || echo desconocida)"
+        echo "edicion: $EDITION"
+        echo "arquitectura: $TARGET_ARCH"
+        echo "commit: $BUILD_COMMIT"
+        echo "arbol: $BUILD_TREE"
+        echo "source_date_epoch: $SOURCE_DATE_EPOCH"
+        echo "construida: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+        if churros_in_container; then
+            echo "entorno: contenedor ${CHURROS_BUILD_IMAGE:-desconocido} (actualizado con pacman -Syu al empezar)"
+        else
+            echo "entorno: host Arch Linux"
+        fi
+        echo "herramientas:"
+        if [ -n "$tools" ]; then
+            printf '%s\n' "$tools" | sed 's/^/  /'
+        else
+            echo "  desconocidas (pacman -Q no respondió)"
+        fi
+        echo "paquetes_locales:"
+        for pkg in "$LOCAL_REPO"/*.pkg.tar.*; do
+            [ -f "$pkg" ] || continue
+            case "$pkg" in *.sig) continue ;; esac
+            echo "  $(sha256sum "$pkg" | cut -d' ' -f1)  $(basename "$pkg")"
+        done
+        echo "paquetes: la lista completa de paquetes y versiones va dentro de la ISO (pkglist.$TARGET_ARCH.txt)"
+    } > "$out"
+    echo "Procedencia: $out"
+}
+
 sudo env CHURROS_ARCH="$TARGET_ARCH" SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" mkarchiso -v \
     -w work \
     -o out \
     archiso
 
 sudo chown -R "$USER:$USER" work out 2>/dev/null || true
+# out/ se vació antes de mkarchiso: toda ISO que haya aquí es de este build.
+for iso in out/*.iso; do
+    if [ -f "$iso" ]; then write_provenance "$iso"; fi
+done
 
 echo "[6/6] Cleaning build artifacts..."
 

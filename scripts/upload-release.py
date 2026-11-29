@@ -266,6 +266,43 @@ def packages_inventory(iso_name: str, sha256: str, source: str | None, pkglist: 
     return header + "\n".join(sorted(lines)) + "\n", []
 
 
+def provenance_problems(iso_name: str, sha256: str, text: str) -> list[str]:
+    """¿La procedencia que escribió build.sh (#335) es la de esta ISO?
+
+    La liga el sha256: un fichero de otro build, o de otra edición renombrado,
+    no se publica junto a esta ISO.
+    """
+    match = ISO_NAME.fullmatch(iso_name)
+    fields = dict(line.split(": ", 1) for line in text.splitlines()
+                  if ": " in line and not line.startswith(("#", " ")))
+    expected = {"sha256": sha256}
+    if match:
+        expected.update(version=match["version"], edicion=match["edition"], arquitectura=match["arch"])
+    return [f"{provenance_name(iso_name)}: {key} es {fields.get(key)!r}, no {value!r}"
+            for key, value in expected.items() if fields.get(key) != value]
+
+
+def provenance_name(iso_name: str) -> str:
+    """ChurrOS-1.5.7-niri-x86_64.iso -> ChurrOS-1.5.7-niri-x86_64.procedencia.txt"""
+    return iso_name.removesuffix(".iso") + ".procedencia.txt"
+
+
+def iso_provenances(files: list[Path], sums: str) -> tuple[list[Path], list[str], list[str]]:
+    """(procedencias que se suben, problemas, ISO sin procedencia)."""
+    digests = {name: digest for digest, name in (line.split("  ", 1) for line in sums.splitlines() if "  " in line)}
+    found, problems, missing = [], [], []
+    for iso in files:
+        record = iso.with_name(provenance_name(iso.name))
+        if not record.is_file():
+            missing.append(iso.name)
+            continue
+        wrong = provenance_problems(iso.name, digests.get(iso.name, ""), record.read_text(encoding="utf-8"))
+        problems += wrong
+        if not wrong:
+            found.append(record)
+    return found, problems, missing
+
+
 def iso_inventories(files: list[Path], sums: str, directory: Path) -> tuple[list[Path], list[str]]:
     """Escribe en `directory` el inventario de cada ISO; (rutas, problemas)."""
     digests = {name: digest for digest, name in (line.split("  ", 1) for line in sums.splitlines() if "  " in line)}
@@ -498,6 +535,10 @@ def main():
                 with tempfile.TemporaryDirectory() as tmp:
                     inventories, found = iso_inventories(files, "".join(lines), Path(tmp))
                     problems += found
+                    provenances, found, without = iso_provenances(files, "".join(lines))
+                    problems += found
+                    for name in without:
+                        print(f"! Aviso: {name} no tiene {provenance_name(name)} (lo escribe build.sh desde #335)")
                     if problems:
                         print("\nError: no se sube ninguna ISO:\n  " + "\n  ".join(problems), file=sys.stderr)
                         sys.exit(1)
@@ -506,9 +547,9 @@ def main():
                         print("\n==> Subiendo ISOs a /...")
                         for p in files:
                             upload_tus(args.url, token, p, "")
-                    print("\n==> Subiendo los inventarios de paquetes a /...")
-                    for inventory in inventories:
-                        upload_tus(args.url, token, inventory, "")
+                    print("\n==> Subiendo los inventarios de paquetes y las procedencias a /...")
+                    for record in (*inventories, *provenances):
+                        upload_tus(args.url, token, record, "")
                     if not args.packages_only:
                         print("\n==> Subiendo sumas de verificación a /...")
                         print("".join(lines), end="")
