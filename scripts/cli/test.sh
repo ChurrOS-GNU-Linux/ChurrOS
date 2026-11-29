@@ -9,10 +9,11 @@
 #                                   tour (test-tour.py) y el arranque de cada app (test-gui-smoke.py)
 #   ./churros test --iso [ISO]      auditoría del contenido de una ISO ya construida
 #   ./churros test --boot [ISO]     arranque de la ISO en QEMU y comprobaciones en la sesión Live
+#   ./churros test --install [ISO]  instalación completa con Calamares en QEMU y primer arranque del disco
 #   ./churros test --mutations      autoprueba: cada regresión sembrada tiene que hacer fallar la batería
 #                                   (con --container, las de tests/container dentro del contenedor)
 #
-# Sin ISO explícita, --iso y --boot usan la más reciente de out/. Las capas se
+# Sin ISO explícita, --iso, --boot e --install usan la más reciente de out/. Las capas se
 # pueden combinar (./churros test --iso --boot). CHURROS_STRICT=1 (o CI=true)
 # convierte una herramienta que falta en un fallo en vez de un aviso.
 set -euo pipefail
@@ -28,12 +29,13 @@ RUN_RUST=0
 RUN_GUI=0
 RUN_ISO=0
 RUN_BOOT=0
+RUN_INSTALL=0
 RUN_MUTATIONS=0
 ISO=""
 BOOT_ARGS=()
 
 show_help() {
-    sed -n '3,17p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '3,18p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 while [ "$#" -gt 0 ]; do
@@ -41,8 +43,12 @@ while [ "$#" -gt 0 ]; do
         --container) RUN_CONTAINER=1; RUN_STATIC=0 ;;
         --rust) RUN_RUST=1; RUN_STATIC=0 ;;
         --gui) RUN_GUI=1; RUN_STATIC=0 ;;
-        --iso|--boot)
-            [ "$1" = --iso ] && RUN_ISO=1 || RUN_BOOT=1
+        --iso|--boot|--install)
+            case "$1" in
+                --iso) RUN_ISO=1 ;;
+                --boot) RUN_BOOT=1 ;;
+                --install) RUN_INSTALL=1 ;;
+            esac
             RUN_STATIC=0
             if [ -n "${2-}" ] && [[ "$2" != --* ]]; then
                 ISO="$2"
@@ -70,7 +76,7 @@ latest_iso() {
     find out -maxdepth 1 -name '*.iso' -printf '%T@ %p\n' 2>/dev/null | sort -n | tail -n1 | cut -d' ' -f2-
 }
 
-if [ "$RUN_ISO" -eq 1 ] || [ "$RUN_BOOT" -eq 1 ]; then
+if [ "$RUN_ISO" -eq 1 ] || [ "$RUN_BOOT" -eq 1 ] || [ "$RUN_INSTALL" -eq 1 ]; then
     [ -n "$ISO" ] || ISO="$(latest_iso)"
     if [ -z "$ISO" ] || [ ! -f "$ISO" ]; then
         echo "Error: no hay ISO. Construye una con ./churros build o pasa la ruta: ./churros test --iso out/X.iso" >&2
@@ -134,6 +140,10 @@ fi
 
 if [ "$RUN_BOOT" -eq 1 ]; then
     python3 tests/vm/boot_smoke.py "$ISO" ${BOOT_ARGS[@]+"${BOOT_ARGS[@]}"} || status=1
+fi
+
+if [ "$RUN_INSTALL" -eq 1 ]; then
+    python3 tests/vm/install_e2e.py "$ISO" || status=1
 fi
 
 if [ "$RUN_MUTATIONS" -eq 1 ]; then

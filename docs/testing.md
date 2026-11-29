@@ -1,6 +1,6 @@
 # Pruebas
 
-ChurrOS se prueba en capas. Los tests estáticos, Rust, GUI, contenedor y polkit corren en pull requests; los jobs de ISO se ejecutan a diario en `main` o manualmente. Cada capa detecta fallos que la anterior no puede ver. La instalación completa de Calamares todavía requiere pruebas manuales.
+ChurrOS se prueba en capas. Los tests estáticos, Rust, GUI, contenedor y polkit corren en pull requests; los jobs de ISO se ejecutan a diario en `main` o manualmente. Cada capa detecta fallos que la anterior no puede ver. La instalación completa con Calamares se prueba en QEMU solo para niri x86_64 por UEFI; las demás ediciones y BIOS siguen siendo manuales.
 
 | Capa | Comando | Tarda | Qué ve | CI |
 |------|---------|-------|--------|----|
@@ -11,6 +11,7 @@ ChurrOS se prueba en capas. Los tests estáticos, Rust, GUI, contenedor y polkit
 | Contenedor Arch | `./churros test --container` | ~5 min | los repos reales de Arch (`pacman`), `niri validate` (también de lo que escribe Ajustes) | `rust.yml` |
 | ISO | `./churros test --iso [ISO]` | ~2 min | el producto final, sin arrancarlo | `iso.yml` nightly/manual; `iso-arm64.yml` nightly/manual |
 | Arranque | `./churros test --boot [ISO]` | 3 min con KVM | la sesión Live en QEMU, desde dentro | `iso.yml` nightly/manual |
+| Instalación | `./churros test --install [ISO]` | ~10 min con KVM | Calamares hasta el disco y el primer arranque del sistema instalado (niri, UEFI) | `iso.yml` nightly/manual, edición niri |
 | Manual | `./churros run` | — | lo que todavía no se automatiza (ver abajo) | — |
 
 `CHURROS_STRICT=1` (y `CI=true`, que GitHub exporta) hace que una herramienta
@@ -27,6 +28,8 @@ obligar a instalarlo todo: `./install-deps.sh` instala lo necesario.
 - Si tocas el escritorio, el instalador, el arranque o el build:
   `./churros build`, luego `./churros test --iso --boot`, y un vistazo en
   `./churros run`.
+- Si tocas el instalador (`installer/`, la limpieza del Live, greetd o el
+  arranque del sistema instalado): además `./churros test --install`.
 
 `iso.yml` no corre en los PR. En cada ejecución nocturna construye, audita y arranca las ediciones x86_64 en `main`; también se puede lanzar manualmente eligiendo edición. La prueba BIOS depende del selector configurado en el workflow. Las pruebas estáticas conservan el selector por diff para validar la lógica, pero no crean un job de ISO para cada PR.
 
@@ -223,22 +226,66 @@ está en [qa-visual.md](qa-visual.md).
 
 ## Instalación completa en QEMU
 
-El smoke test de arranque valida el Live, no la instalación. La prueba automatizada de instalación completa aún debe implementarse. Deberá iniciar la ISO con un disco virtual vacío, conducir Calamares con elecciones de prueba explícitas, esperar a que la instalación termine, apagar el Live, arrancar **solo desde el disco** y validar el sistema instalado. El job debe conservar el log de QEMU, eventos de instalador, journal del sistema instalado, tabla de particiones y un informe JSON, incluso cuando falle.
+`tests/vm/install_e2e.py` (`./churros test --install [ISO]`, #297) instala la
+ISO con Calamares de verdad y arranca el disco resultante. No hay chroot ni
+edición del sistema instalado: si algo pasa, es porque el instalador lo hizo.
 
-La prueba no debe confirmar un particionado que apunte al disco del runner ni omitir un diálogo de borrado: el único destino debe ser un QCOW2 temporal creado por el job. Las credenciales de prueba y el autologin del Live no se deben trasladar al sistema instalado. La cobertura esperada para Niri y XFCE x86_64 UEFI incluye:
+**Fase 1, sistema Live.** La VM lleva la ISO y un QCOW2 nuevo de 20 GiB, con
+el número de serie `churros-e2e-target`, como único disco. Antes de abrir
+Calamares la prueba exige que el invitado vea un solo disco, con ese número
+de serie, ese tamaño y sin particiones ni firmas; si no, aborta. Abre
+Calamares como la bienvenida (`/usr/local/bin/calamares`, usuario
+`churros`) y lo recorre con el teclado de QEMU (QMP `send-key`), porque
+Calamares no tiene modo desatendido:
 
-- Calamares llega al final sin error y el informe confirma el disco QCOW2 de prueba como destino.
-- El disco virtual arranca sin ISO; GRUB, kernel e initramfs están presentes y se detecta la raíz instalada.
-- Se muestra ReGreet sin autologin; una cuenta de prueba creada por el instalador puede iniciar sesión.
-- `verify-install` no reporta residuos críticos del Live; la edición, red y servicios esperados coinciden con la configuración instalada.
-- El log distingue claramente una ejecución completa de una instalación o primer arranque parciales; ninguna prueba de contenido de ISO se presenta como instalación.
+- Alt+N para «Siguiente» en bienvenida, ubicación y teclado;
+- en particiones, Alt+V (el campo del disco) y Tab llegan a «Borrar disco»,
+  con btrfs y sin swap, que son los valores por defecto;
+- en usuarios, el nombre «Prueba» (acceso `prueba`, el que propone
+  Calamares) y una contraseña aleatoria en cada ejecución, que no se guarda;
+- Alt+I para «Instalar» (`prompt-install: false`).
 
-La automatización de la interfaz debe usar el camino real de Calamares y comprobar cada transición y resultado; una secuencia que simula éxito o modifica directamente el sistema instalado no satisface este criterio. Hasta que la prueba y el workflow estén implementados y pasen, las instalaciones y el primer arranque siguen siendo comprobaciones manuales.
+Cada paso que importa se confirma en el registro de `calamares -d`, no por
+tiempo: requisitos comprobados, `InstallChoice Config::Erase`, la última
+cola de particionado (`## Device:`), que tiene que ser solo el disco de la
+prueba, el resumen y el primer trabajo. Si una marca no llega, el resultado
+es `bloqueo-ui` y no se pulsa nada más. Con un disco que ya tiene
+particiones, Calamares añade opciones («Instalar junto a», «Reemplazar»)
+y la misma tecla elegiría otra cosa: por eso el disco siempre empieza vacío
+y por eso se comprueba la elección.
+
+**Fase 2, primer arranque.** Sin ISO y con una NVRAM UEFI nueva, así que
+arranca por el cargador de respaldo `EFI/BOOT/BOOTX64.EFI`
+(`installEFIFallback`). Comprueba la raíz btrfs en el disco de la prueba, la
+edición y la versión, ninguna unidad fallida, NetworkManager y greetd, que
+no queden el usuario `churros`, reglas `NOPASSWD` ni claves SSH de host del
+Live, que greetd use ReGreet sin autologin y que `verify-install` se haya
+ejecutado. Al final escribe la contraseña en ReGreet y espera la sesión
+niri de `prueba`, sin unidades de usuario fallidas.
+
+**Informe.** En el directorio de artefactos (`out/install-<iso>/`, o
+`--artifacts`) quedan `report.json`, con `resultado` (`completa`,
+`bloqueo-ui`, `error`, `timeout`, `fallo-arranque` o `fallo-validacion`) y
+la fase; `calamares.log`; `particiones.txt`; y en `live/` e `instalado/` la
+consola serie, la línea de QEMU, `journal.txt` y capturas de cada paso
+(hechas con `grim` dentro del invitado). Se guardan también cuando falla.
+El QCOW2 se borra al terminar salvo con `--keep-disk`.
+
+```bash
+./churros test --install                       # la ISO más reciente de out/
+python3 tests/vm/install_e2e.py out/ChurrOS-*.iso --keep-disk
+```
+
+Límites: solo la edición niri x86_64 por UEFI. XFCE (otra sesión), server
+(sin escritorio), BIOS y aarch64 se añadirán cuando pasen en CI. Con KVM
+tarda unos 10 minutos; en `iso.yml` corre después del arranque UEFI de la
+edición niri. `tests/static/test_install_e2e.py` prueba sin VM lo que decide
+qué disco se borra y qué cuenta como sistema limpio.
 
 ## Lo que todavía se prueba a mano
 
-- La instalación con Calamares hasta el disco y el primer arranque del
-  sistema instalado (con ReGreet, sin autologin).
+- La instalación con Calamares de las ediciones XFCE y server, la
+  instalación por BIOS y la de aarch64 (niri x86_64 UEFI ya es automática).
 - Las ediciones `pi` (aarch64) e i686 no se arrancan en CI.
 - Hardware real: Wi-Fi, Bluetooth, audio, suspensión.
 - Usar la bienvenida, los ajustes, el centro de control y los popups (pulsar,

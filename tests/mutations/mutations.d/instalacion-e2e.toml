@@ -1,0 +1,56 @@
+# #297: la prueba de instalación completa borra un disco y declara limpio el
+# sistema instalado. Lo que decide ambas cosas no puede debilitarse en silencio.
+
+[[mutation]]
+name = "install_e2e: acepta un disco con otro número de serie"
+file = "tests/vm/install_e2e.py"
+find = "        if disk.get(\"serial\") != serial:"
+replace = "        if False:"
+caught_by = "tests.static.test_install_e2e"
+expect = "[e2e-target]"
+why = "La prueba borraría un disco que no es el QCOW2 que ella misma creó."
+
+[[mutation]]
+name = "install_e2e: acepta varios discos"
+file = "tests/vm/install_e2e.py"
+find = "    if len(disks) != 1:"
+replace = "    if len(disks) < 1:"
+caught_by = "tests.static.test_install_e2e"
+expect = "[e2e-target]"
+why = "Con un segundo disco adjunto, «Borrar disco» podría caer en él."
+
+[[mutation]]
+name = "install_e2e: mira la primera cola de particionado en vez de la última"
+file = "tests/vm/install_e2e.py"
+find = "    last = blocks[-1]"
+replace = "    last = blocks[1]"
+caught_by = "tests.static.test_install_e2e"
+expect = "[e2e-calamares]"
+why = "Calamares vuelve a volcar la cola al cambiar de disco: la que se ejecuta es la última."
+
+[[mutation]]
+name = "install_e2e: un fallo de Calamares cuenta como instalación completa"
+file = "tests/vm/install_e2e.py"
+find = "        return \"error\""
+replace = "        return \"completa\""
+caught_by = "tests.static.test_install_e2e"
+expect = "[e2e-calamares]"
+why = "La prueba daría por buena una instalación que Calamares abortó."
+
+[[mutation]]
+name = "install_e2e: no ve el autologin de [initial_session]"
+file = "tests/vm/install_e2e.py"
+find = "    if re.search(r\"(?m)^\\s*\\[initial_session\\]\", config):"
+replace = "    if False:"
+caught_by = "tests.static.test_install_e2e"
+expect = "[e2e-installed]"
+why = "Un sistema instalado que entra sin contraseña pasaría la prueba."
+
+[[mutation]]
+name = "test.sh: --install ejecuta la prueba de arranque en vez de la de instalación"
+file = "scripts/cli/test.sh"
+find = "                --install) RUN_INSTALL=1 ;;"
+replace = "                --install) RUN_BOOT=1 ;;"
+caught_by = "tests.static.test_repo_wiring"
+expect = "--install"
+why = "./churros test --install terminaría en verde sin haber instalado nada."
