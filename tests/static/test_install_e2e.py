@@ -116,6 +116,40 @@ class InstalledSystem(unittest.TestCase):
                          "[e2e-installed] una clave de host del Live copiada al disco")
 
 
+class SlowAgent:
+    """qemu-guest-agent de un invitado lento: cada comando tarda `seconds` y,
+    como el de verdad (GuestAgent.exec), falla si el límite es menor."""
+
+    def __init__(self, seconds: float, state: str = "running"):
+        self.seconds, self.state, self.calls = seconds, state, []
+
+    def sh(self, script: str, timeout: float = 60) -> tuple[int, str, str]:
+        self.calls.append((script, timeout))
+        if timeout < self.seconds:
+            raise e2e.VMError(f"'{script}' no terminó en {timeout:.0f} s")
+        return 0, self.state + "\n", ""
+
+
+class BootWait(unittest.TestCase):
+    """[e2e-boot-wait] El primer arranque puede pasar de un minuto en un runner sin GPU."""
+
+    def test_a_slow_boot_is_waited_for(self):
+        agent = SlowAgent(seconds=95)
+        try:
+            ok, state = e2e.wait_boot(agent, timeout=420)
+        except e2e.VMError as exc:
+            self.fail(f"[e2e-boot-wait] un arranque de 95 s abortó la prueba: {exc}")
+        self.assertEqual((ok, state), (True, "running"))
+        script, limit = agent.calls[0]
+        self.assertIn("timeout 420", script, "[e2e-boot-wait] el invitado tiene que cortar --wait por su cuenta")
+        self.assertGreater(limit, 420, "[e2e-boot-wait] el agente tiene que esperar más que el propio comando")
+
+    def test_states(self):
+        self.assertEqual(e2e.wait_boot(SlowAgent(1, "degraded"), 60), (True, "degraded"))
+        self.assertEqual(e2e.wait_boot(SlowAgent(1, "starting"), 60), (False, "starting"))
+        self.assertEqual(e2e.wait_boot(SlowAgent(1, ""), 60), (False, ""))
+
+
 class Keys(unittest.TestCase):
     def test_text_keys(self):
         self.assertEqual(e2e.text_keys("Ab 1"), [["shift", "a"], ["b"], ["spc"], ["1"]])

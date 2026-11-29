@@ -1,0 +1,12 @@
+# #426: en GitHub la instalación iba bien, pero la prueba abortaba esperando
+# el primer arranque: `systemctl is-system-running --wait` tardaba más que el
+# límite por defecto del agente (60 s).
+
+[[mutation]]
+name = "install_e2e: espera el arranque con el límite por defecto del agente"
+file = "tests/vm/install_e2e.py"
+find = "    _, out = guest_sh(agent, f\"timeout {int(timeout)} systemctl is-system-running --wait\", timeout=timeout + 30)"
+replace = "    _, out = guest_sh(agent, \"systemctl is-system-running --wait\")"
+caught_by = "tests.static.test_install_e2e"
+expect = "[e2e-boot-wait]"
+why = "Un sistema instalado que tarda más de un minuto en arrancar haría fallar la prueba sin que nada esté roto."
