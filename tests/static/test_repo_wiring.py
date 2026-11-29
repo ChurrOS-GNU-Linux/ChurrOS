@@ -1371,6 +1371,8 @@ class TestShLayersTest(unittest.TestCase):
             "--iso": ({"tests/iso/check_iso.py"}, {"tests/vm/boot_smoke.py", "tests/vm/install_e2e.py"}),
             "--boot": ({"tests/vm/boot_smoke.py"}, {"tests/iso/check_iso.py", "tests/vm/install_e2e.py"}),
             "--install": ({"tests/vm/install_e2e.py"}, {"tests/iso/check_iso.py", "tests/vm/boot_smoke.py"}),
+            "--upgrade": ({"tests/vm/install_e2e.py", "scripts/build-churros-release.sh"},
+                          {"tests/iso/check_iso.py", "tests/vm/boot_smoke.py"}),
         }
         for args, (present, absent) in expect.items():
             with self.subTest(args=args):

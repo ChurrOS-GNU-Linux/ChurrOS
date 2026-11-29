@@ -8,7 +8,8 @@
 #   CHURROS_RELEASE_SECRET_KEY=/ruta/release.key \
 #     ./scripts/build-churros-release.sh [x86_64|aarch64|i686]
 #
-# Produce en release/:
+# Produce en release/ (o en CHURROS_RELEASE_OUT, que usa la prueba de
+# actualización de tests/vm/install_e2e.py para no pisar la publicación):
 #   <arch>/churros-utils-<version>-<arch>.tar.zst
 #   <arch>/updates.json
 #
@@ -19,7 +20,7 @@ PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 RUST_DIR="$PROJECT_DIR/rust"
 AIROOTFS="$PROJECT_DIR/archiso/airootfs"
 VERSION="$(cat "$PROJECT_DIR/VERSION")"
-OUT="$PROJECT_DIR/release"
+OUT="${CHURROS_RELEASE_OUT:-$PROJECT_DIR/release}"
 STAGE="$(mktemp -d)"
 ARCH="${1:-$(uname -m)}"
 SECRET_KEY="${CHURROS_RELEASE_SECRET_KEY:-}"

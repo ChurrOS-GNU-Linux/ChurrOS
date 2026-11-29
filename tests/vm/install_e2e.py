@@ -19,23 +19,44 @@ por el cargador de respaldo EFI/BOOT/BOOTX64.EFI):
 - inicio de sesión real: usuario y contraseña escritos en ReGreet, y la sesión
   niri de la cuenta creada por Calamares sin unidades de usuario fallidas.
 
-Nada se simula: no hay chroot manual ni edición del sistema instalado. La
-contraseña es aleatoria en cada ejecución y no se guarda.
+Fase 3, solo con --upgrade DIR (#429): actualiza el sistema instalado, que
+suele ser de una ISO anterior (./churros test --upgrade instala la 1.5.7),
+con el bundle que build-churros-release.sh dejó en DIR/x86_64, firmado con la
+clave desechable de DIR/clave/e2e.key:
+- solo mientras dura la fase, download.churroslinux.org apunta a 127.0.0.1,
+  un servidor HTTPS del invitado (certificado propio, de confianza solo ahí)
+  sirve churros/x86_64/ y la clave pública fijada es la desechable;
+- si la versión del bundle no es mayor que la instalada (en main antes de
+  cambiar VERSION), se reetiqueta como <instalada>.1 y se vuelve a firmar:
+  churros-update-utils solo instala versiones más nuevas;
+- ejecuta el churros-update-utils del sistema instalado (el de la versión
+  anterior, el que usará la gente) como root: polkit y churros-pkexec los
+  prueba polkit.yml; comprueba la firma, el snapshot previo, que cada fichero
+  del bundle quedó tal cual y que la clave pública vuelve a ser la oficial;
+- quita el servidor, el certificado y la entrada de /etc/hosts, apaga y
+  arranca otra vez solo el disco: versión nueva, ninguna unidad fallida e
+  inicio de sesión real en ReGreet.
 
-Artefactos (también si falla): live/ e instalado/ (serie, línea de QEMU,
-journal.txt, capturas), calamares.log, particiones.txt y report.json. El
-campo "resultado" distingue completa, bloqueo-ui, error, timeout,
-fallo-arranque y fallo-validacion.
+Nada se simula: no hay chroot manual ni edición del sistema instalado (salvo
+el origen de la actualización en la fase 3, que se deshace antes de
+reiniciar). La contraseña es aleatoria en cada ejecución y no se guarda.
+
+Artefactos (también si falla): live/, instalado/ y actualizado/ (serie,
+línea de QEMU, journal.txt, capturas), calamares.log, particiones.txt,
+actualizacion.txt (salida del actualizador) y report.json. El campo
+"resultado" distingue completa, bloqueo-ui, error, timeout, fallo-arranque,
+fallo-actualizacion y fallo-validacion.
 
 Uso:
   python3 tests/vm/install_e2e.py out/ChurrOS-....iso [--artifacts DIR]
-      [--timeout SEG] [--keep-disk]
-Con KVM tarda unos 10 minutos. Por ahora solo la edición niri x86_64 por UEFI.
+      [--timeout SEG] [--keep-disk] [--upgrade DIR]
+Con KVM tarda unos 10 minutos (unos 15 con --upgrade). Por ahora solo la edición niri x86_64 por UEFI.
 """
 from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -70,6 +91,15 @@ SUMMARY_SHOWN = "Summary for Partition"
 JOBS_STARTED = "Starting job"
 INSTALL_OK = "Installation finished. No error reported."
 INSTALL_FAILED = "Installation failed"
+
+# Fase 3: el origen fijo de churros-update-utils, servido dentro del invitado.
+OTA_HOST = "download.churroslinux.org"
+OTA_DIR = "/var/tmp/churros-e2e-ota"
+OTA_PATH = "churros/x86_64"
+OTA_MARK = "# churros-e2e"
+PUBKEY = "/usr/share/churros/churros-release.pubkey"
+UPDATER = "/usr/bin/churros-update-utils"
+SIGNATURE_OK = "Firma del manifiesto verificada."
 
 
 # ------------------------------------------------------- lógica sin VM
@@ -174,9 +204,73 @@ def leaked_host_keys(live: str, installed: str) -> list[str]:
                   if len(line.split()) >= 2 and line.split()[1] in live_keys)
 
 
+def regreet_remembers(state_toml: str) -> bool:
+    """ReGreet guarda en /var/lib/regreet/state.toml el último usuario que entró.
+    Con él, al arrancar salta la elección de usuario y sesión y ya pide la
+    contraseña: un Intro de más envía una contraseña vacía (AUTH_ERR) y el
+    formulario se reinicia mientras se escribe la buena."""
+    return bool(re.search(r'(?m)^\s*last_user\s*=\s*"[^"]+"', state_toml))
+
+
 def new_password() -> str:
     """Aleatoria en cada ejecución: letras y cifras (minclass=2 de users.conf)."""
     return "e2e" + secrets.token_hex(5) + "7"
+
+
+def version_key(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in version.split("."))
+
+
+def offered_version(bundle: str, installed: str) -> tuple[str, bool]:
+    """(versión que se ofrece, hay que reetiquetar el bundle).
+
+    churros-update-utils solo instala una versión estrictamente mayor
+    (version_gt, sort -V). En main, antes de cambiar VERSION para la release,
+    el bundle tiene la misma versión que la ISO publicada: se ofrece
+    <instalada>.1, que el cliente acepta ([0-9]+(\\.[0-9]+)*) y ordena después."""
+    if version_key(bundle) > version_key(installed):
+        return bundle, False
+    return f"{installed}.1", True
+
+
+def restamp_manifest(manifest: dict, version: str, sha256: str) -> dict:
+    """El updates.json de build-churros-release.sh con otra versión.
+
+    Los bundles por edición son copias del mismo tarball (mismo sha256), así
+    que todos pasan a ser el tarball reetiquetado. Los nombres cambian igual
+    que si VERSION fuera `version`."""
+    old = manifest["version"]
+    entries = [manifest, *manifest.get("editions", {}).values()]
+    if len({entry["sha256"] for entry in entries}) != 1:
+        raise ValueError("los bundles del manifiesto no son el mismo tarball: no se puede reetiquetar")
+    token = f"-{old}-"
+    new = json.loads(json.dumps(manifest))
+    new["version"] = version
+    for entry in [new, *new.get("editions", {}).values()]:
+        if token not in entry["file"]:
+            raise ValueError(f"{entry['file']} no lleva la versión {old}")
+        entry["file"] = entry["file"].replace(token, f"-{version}-")
+        entry["sha256"] = sha256
+    return new
+
+
+def manifest_files(manifest: dict) -> list[str]:
+    """Ficheros que puede pedir el cliente: el general y el de cada edición."""
+    names = [manifest["file"], *(entry["file"] for entry in manifest.get("editions", {}).values())]
+    return sorted(set(names))
+
+
+def update_problems(code: int, output: str, version: str) -> list[str]:
+    """Lo que falta en la salida de churros-update-utils para dar la
+    actualización por hecha."""
+    problems = []
+    if code != 0:
+        problems.append(f"salió con {code}")
+    if SIGNATURE_OK not in output:
+        problems.append("no verificó la firma del manifiesto")
+    if f"Utilidades de ChurrOS actualizadas a v{version}." not in output:
+        problems.append(f"no dice que instaló la v{version}")
+    return problems
 
 
 # --------------------------------------------------- manejo de la VM
@@ -221,6 +315,17 @@ def screenshot(agent, user: str, uid: int, path: Path) -> None:
             path.write_bytes(base64.b64decode(out))
     except (VMError, ValueError):
         pass
+
+
+def push_file(agent, data: bytes, remote: str, chunk: int = 1 << 20) -> None:
+    """Copia datos al invitado con guest-file-write, en trozos de 1 MiB."""
+    handle = agent.call("guest-file-open", path=remote, mode="w")
+    try:
+        for start in range(0, len(data), chunk):
+            agent.call("guest-file-write", handle=handle,
+                       **{"buf-b64": base64.b64encode(data[start:start + chunk]).decode()})
+    finally:
+        agent.call("guest-file-close", handle=handle)
 
 
 def read_log(agent) -> str:
@@ -360,11 +465,7 @@ def first_boot(vm: VM, agent, report: Report, artifacts: Path, password: str, ta
     _, out = guest_sh(agent, "cat /etc/churros-edition; . /etc/os-release; echo $VERSION_ID")
     report.check("edición y versión de la ISO", out.split() == [edition, version], out)
 
-    ok, out = wait_boot(agent, timeout)
-    _, failed = guest_sh(agent, "systemctl --failed --no-legend --plain")
-    report.check("ninguna unidad fallida", ok and not failed.strip(), failed or out)
-    _, out = guest_sh(agent, "systemctl is-active NetworkManager greetd")
-    report.check("NetworkManager y greetd activos", out.split() == ["active", "active"], out)
+    system_health(agent, report, timeout)
 
     _, out = guest_sh(agent, "getent passwd churros; id -nG " + LOGIN)
     report.check("sin el usuario churros del Live", "churros:" not in out, out)
@@ -378,30 +479,163 @@ def first_boot(vm: VM, agent, report: Report, artifacts: Path, password: str, ta
     _, config = guest_sh(agent, "cat /etc/greetd/config.toml")
     report.check("greetd con ReGreet y sin autologin", "regreet" in config and not greetd_autologin(config), config)
 
+    regreet_login(vm, agent, report, done, password, timeout)
+
+
+def system_health(agent, report: Report, timeout: float, suffix: str = "") -> None:
+    ok, out = wait_boot(agent, timeout)
+    _, failed = guest_sh(agent, "systemctl --failed --no-legend --plain")
+    report.check("ninguna unidad fallida" + suffix, ok and not failed.strip(), failed or out)
+    _, out = guest_sh(agent, "systemctl is-active NetworkManager greetd")
+    report.check("NetworkManager y greetd activos" + suffix, out.split() == ["active", "active"], out)
+
+
+def regreet_login(vm: VM, agent, report: Report, folder: Path, password: str, timeout: float,
+                  suffix: str = "") -> None:
+    """Inicio de sesión real: usuario y contraseña escritos en ReGreet."""
     ok, out = poll(agent, "id -u greeter; pgrep -x regreet", lambda o: len(o.split()) >= 2, timeout)
-    if not report.check("ReGreet en pantalla", ok, out):
+    if not report.check("ReGreet en pantalla" + suffix, ok, out):
         return
     greeter_uid = int(out.split()[0])
+    _, state = guest_sh(agent, "cat /var/lib/regreet/state.toml 2>/dev/null")
     time.sleep(5)
-    screenshot(agent, "greeter", greeter_uid, done / "01-regreet.png")
+    screenshot(agent, "greeter", greeter_uid, folder / "01-regreet.png")
     keyboard = Keyboard(vm)
     try:
-        # ReGreet propone el único usuario y la sesión niri: Intro pide la contraseña.
-        keyboard.press("ret"); time.sleep(3)
+        if not regreet_remembers(state):
+            # Primera vez: ReGreet propone el único usuario y la sesión niri;
+            # Intro pide la contraseña.
+            keyboard.press("ret"); time.sleep(3)
         keyboard.type(password)
         keyboard.press("ret")
     finally:
         keyboard.close()
     ok, out = poll(agent, f"loginctl list-sessions --no-legend | grep -w {LOGIN}; pgrep -u {LOGIN} -x niri",
                    lambda o: LOGIN in o and len(o.splitlines()) >= 2, timeout)
-    if not report.check(f"inicio de sesión de {LOGIN} con su contraseña", ok, out):
-        screenshot(agent, "greeter", greeter_uid, done / "02-login-fallido.png")
+    if not report.check(f"inicio de sesión de {LOGIN} con su contraseña" + suffix, ok, out):
+        screenshot(agent, "greeter", greeter_uid, folder / "02-login-fallido.png")
         return
     _, uid = guest_sh(agent, f"id -u {LOGIN}")
     time.sleep(15)
-    screenshot(agent, LOGIN, int(uid), done / "02-sesion.png")
+    screenshot(agent, LOGIN, int(uid), folder / "02-sesion.png")
     _, failed = guest_sh(agent, as_user(LOGIN, int(uid), "systemctl --user --failed --no-legend --plain"))
-    report.check(f"unidades de usuario de {LOGIN} sin fallos", not failed.strip(), failed)
+    report.check(f"unidades de usuario de {LOGIN} sin fallos" + suffix, not failed.strip(), failed)
+
+
+# ------------------------------------------------------------ fase 3
+
+SERVER = """import functools, http.server, ssl, sys
+root, cert, key = sys.argv[1:4]
+handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=root)
+httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 443), handler)
+context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+context.load_cert_chain(cert, key)
+httpd.socket = context.wrap_socket(httpd.socket, server_side=True)
+httpd.serve_forever()
+"""
+
+
+def upgrade(agent, report: Report, artifacts: Path, ota: Path, pubkey_sha: str) -> str:
+    """Sirve el bundle de `ota` como download.churroslinux.org y lo instala
+    con el churros-update-utils del sistema. Devuelve la versión instalada."""
+    manifest = json.loads((ota / "x86_64" / "updates.json").read_text())
+    entry = manifest.get("editions", {}).get("niri", manifest)
+    bundle = (ota / "x86_64" / entry["file"]).read_bytes()
+    if hashlib.sha256(bundle).hexdigest() != entry["sha256"]:
+        raise Stop("error", f"{entry['file']} no coincide con su sha256 de updates.json")
+    _, installed = guest_sh(agent, "cat /etc/churros-version")
+    version, restamp = offered_version(manifest["version"], installed)
+    report.facts["actualizacion"] = {"de": installed, "a": version, "bundle": manifest["version"],
+                                     "reetiquetado": restamp}
+    print(f"   actualización: v{installed} -> v{version}"
+          + (f" (bundle {manifest['version']} reetiquetado)" if restamp else ""))
+
+    www = f"{OTA_DIR}/www/{OTA_PATH}"
+    guest_sh(agent, f"rm -rf {OTA_DIR} && mkdir -p {OTA_DIR}/in {www}")
+    push_file(agent, bundle, f"{OTA_DIR}/in/bundle.tar.zst")
+    for name in ("updates.json.minisig",):
+        push_file(agent, (ota / "x86_64" / name).read_bytes(), f"{www}/{name}")
+    push_file(agent, (ota / "clave" / "e2e.key").read_bytes(), f"{OTA_DIR}/in/e2e.key")
+    push_file(agent, (ota / "clave" / "e2e.pub").read_bytes(), f"{OTA_DIR}/in/e2e.pub")
+    push_file(agent, SERVER.encode(), f"{OTA_DIR}/serve.py")
+
+    if restamp:
+        code, out = guest_sh(agent, f"""set -e
+cd {OTA_DIR}; mkdir stage
+tar --zstd -xf in/bundle.tar.zst -C stage
+printf '%s\\n' {version} > stage/etc/churros-version
+tar --zstd -cf in/bundle.tar.zst -C stage usr etc
+rm -rf stage
+sha256sum in/bundle.tar.zst""", timeout=300)
+        if code != 0:
+            raise Stop("error", f"no se pudo reetiquetar el bundle: {out[-300:]}")
+        manifest = restamp_manifest(manifest, version, out.split()[0])
+    push_file(agent, (json.dumps(manifest, indent=2) + "\n").encode(), f"{www}/updates.json")
+    copies = " ".join(f"{www}/{name}" for name in manifest_files(manifest))
+    sign = (f"minisign -S -s {OTA_DIR}/in/e2e.key -m {www}/updates.json -x {www}/updates.json.minisig "
+            f"-t 'ChurrOS e2e v{version}' >/dev/null" if restamp else "true")
+    code, out = guest_sh(agent, f"""set -e
+for f in {copies}; do cp {OTA_DIR}/in/bundle.tar.zst "$f"; done
+{sign}
+cp {OTA_DIR}/in/e2e.pub {PUBKEY}
+cd {OTA_DIR}
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN={OTA_HOST} \\
+    -addext subjectAltName=DNS:{OTA_HOST} -keyout tls.key -out tls.crt 2>/dev/null
+trust anchor --store tls.crt
+update-ca-trust
+echo '127.0.0.1 {OTA_HOST} {OTA_MARK}' >> /etc/hosts
+python3 serve.py www tls.crt tls.key >serve.log 2>&1 </dev/null &
+echo $! > serve.pid""", timeout=120)
+    if code != 0:
+        raise Stop("error", f"no se pudo montar el servidor de la prueba: {out[-300:]}")
+    ok, out = poll(agent, f"curl -fsS https://{OTA_HOST}/{OTA_PATH}/updates.json | grep -c '\"version\"'",
+                   lambda o: o.strip() == "1", 30, interval=2)
+    if not report.check(f"{OTA_HOST} sirve el bundle desde el invitado", ok, out[-300:]):
+        raise Stop("error", "el servidor HTTPS de la prueba no responde")
+
+    started = time.monotonic()
+    code, out, err = agent.sh(f"timeout 1200 {UPDATER} 2>&1", timeout=1260)
+    report.facts["update_seconds"] = round(time.monotonic() - started)
+    (artifacts / "actualizacion.txt").write_text(out + err)
+    problems = update_problems(code, out + err, version)
+    report.check(f"churros-update-utils de la v{installed} instala la v{version}", not problems,
+                 "; ".join(problems) + "\n" + (out + err)[-800:])
+
+    _, snaps = guest_sh(agent, "churros-snapshot list 2>&1")
+    report.check("snapshot previo a la actualización", f"churros-utils-pre-{version}" in snaps, snaps[-500:])
+    _, out = guest_sh(agent, f"""cd {OTA_DIR} && rm -rf check && mkdir check
+tar --zstd -xf in/bundle.tar.zst -C check && cd check
+find . -type f | while read -r f; do cmp -s "$f" "/${{f#./}}" || echo "DIFF ${{f#./}}"; done
+echo "FILES $(find . -type f | wc -l)"
+echo "VERSION $(cat /etc/churros-version)"
+echo "PUBKEY $(sha256sum < {PUBKEY} | cut -d" " -f1)"
+""", timeout=300)
+    diffs = [line[5:] for line in out.splitlines() if line.startswith("DIFF ")]
+    report.check("cada fichero del bundle quedó instalado tal cual",
+                 not diffs and "FILES 0" not in out, ", ".join(diffs[:20]) or out[-300:])
+    report.check(f"/etc/churros-version es {version}", f"VERSION {version}" in out, out[-200:])
+    report.check("la clave pública vuelve a ser la oficial", f"PUBKEY {pubkey_sha}" in out, out[-200:])
+
+    guest_sh(agent, f"""kill "$(cat {OTA_DIR}/serve.pid)" 2>/dev/null
+trust anchor --remove {OTA_DIR}/tls.crt
+update-ca-trust
+sed -i '/ {OTA_MARK}$/d' /etc/hosts
+rm -rf {OTA_DIR}""", timeout=60)
+    _, out = guest_sh(agent, f"grep -c '{OTA_MARK}' /etc/hosts; trust list | grep -c '{OTA_HOST}'; "
+                             f"test -e {OTA_DIR} && echo QUEDA; pgrep -f '[s]erve.py www' >/dev/null && echo SIRVE; true")
+    report.check("la prueba no deja servidor, certificado ni /etc/hosts cambiados", out.split() == ["0", "0"], out)
+    if problems:
+        raise Stop("fallo-actualizacion", "; ".join(problems))
+    return version
+
+
+def after_upgrade(vm: VM, agent, report: Report, artifacts: Path, password: str, version: str,
+                  timeout: float) -> None:
+    suffix = " (tras actualizar)"
+    _, out = guest_sh(agent, "cat /etc/churros-version")
+    report.check(f"arranca con la v{version}", out.strip() == version, out)
+    system_health(agent, report, timeout, suffix)
+    regreet_login(vm, agent, report, artifacts / "actualizado", password, timeout, suffix)
 
 
 # ------------------------------------------------------------------- main
@@ -422,17 +656,53 @@ def wait_poweroff(vm: VM, timeout: float) -> bool:
         return False
 
 
+def power_off(vm: VM, agent, report: Report, label: str) -> None:
+    try:
+        guest_sh(agent, "systemctl poweroff --no-block", timeout=20)
+    except VMError:
+        pass  # el agente puede morir antes de contestar: lo que cuenta es que QEMU salga
+    agent.close()
+    if not report.check(label, wait_poweroff(vm, 180)):
+        raise Stop("timeout", f"{label}: no")
+    vm.stop()
+
+
+def boot_disk(disk: Path, artifacts: Path, report: Report, label: str, timeout: float):
+    """Arranca solo el disco de la prueba (sin ISO): (vm, agente)."""
+    vm = VM(disk=disk, disk_serial=TARGET_SERIAL, artifacts=artifacts)
+    vm.start()
+    try:
+        agent = vm.wait_for_agent(timeout)
+    except VMError as exc:
+        report.check(label, False, str(exc))
+        vm.stop()
+        raise Stop("fallo-arranque", f"{label}: no") from exc
+    report.check(label, True)
+    return vm, agent
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("iso", type=Path)
     parser.add_argument("--artifacts", type=Path, default=None)
     parser.add_argument("--timeout", type=float, default=None, help="segundos para cada espera larga")
     parser.add_argument("--keep-disk", action="store_true", help="no borrar el QCOW2 instalado al terminar")
+    parser.add_argument("--upgrade", type=Path, default=None, metavar="DIR",
+                        help="después del primer arranque, actualizar con el bundle de DIR/x86_64 "
+                             "(firmado con DIR/clave/e2e.key) y arrancar otra vez")
     args = parser.parse_args()
+    ota = args.upgrade.resolve() if args.upgrade else None
+    if ota:
+        missing = [str(path) for path in (ota / "x86_64" / "updates.json", ota / "x86_64" / "updates.json.minisig",
+                                          ota / "clave" / "e2e.key", ota / "clave" / "e2e.pub")
+                   if not path.is_file()]
+        if missing:
+            parser.error(f"--upgrade: falta {', '.join(missing)} (lo deja ./churros test --upgrade)")
+    pubkey_sha = hashlib.sha256((testlib.AIROOTFS / PUBKEY.lstrip("/")).read_bytes()).hexdigest()
 
     iso = args.iso.resolve()
     artifacts = (args.artifacts or testlib.ROOT / "out" / f"install-{iso.stem}").resolve()
-    for sub in ("live", "instalado"):
+    for sub in ("live", "instalado") + (("actualizado",) if ota else ()):
         (artifacts / sub).mkdir(parents=True, exist_ok=True)
     disk = artifacts / "target.qcow2"
     disk.unlink(missing_ok=True)
@@ -456,29 +726,27 @@ def main() -> int:
             raise Stop("error", f"solo está probada la edición niri x86_64 (esta ISO: {edition}/{vm.arch})")
         install(vm, agent, report, artifacts, password, timeout=max(timeout, 1800))
         dump_journal(agent, artifacts / "live" / "journal.txt")
-        try:
-            guest_sh(agent, "systemctl poweroff --no-block", timeout=20)
-        except VMError:
-            pass  # el agente puede morir antes de contestar: lo que cuenta es que QEMU salga
-        agent.close()
+        power_off(vm, agent, report, "el Live se apaga")
         agent = None
-        if not report.check("el Live se apaga", wait_poweroff(vm, 180)):
-            raise Stop("timeout", "el Live no se apagó")
-        vm.stop()
 
         stage = "instalado"
-        vm = VM(disk=disk, disk_serial=TARGET_SERIAL, artifacts=artifacts / "instalado")
-        vm.start()
-        try:
-            agent = vm.wait_for_agent(timeout)
-        except VMError as exc:
-            report.check("el disco instalado arranca", False, str(exc))
-            raise Stop("fallo-arranque", "el sistema instalado no arrancó") from exc
-        report.check("el disco instalado arranca", True)
+        vm, agent = boot_disk(disk, artifacts / "instalado", report, "el disco instalado arranca", timeout)
         _, target = guest_sh(agent, f"readlink -f /dev/disk/by-id/virtio-{TARGET_SERIAL}")
         first_boot(vm, agent, report, artifacts, password, target, edition, version,
                    report.facts.pop("live_host_keys", ""), timeout)
         dump_journal(agent, artifacts / "instalado" / "journal.txt")
+
+        if ota:
+            stage = "actualizacion"
+            new_version = upgrade(agent, report, artifacts, ota, pubkey_sha)
+            dump_journal(agent, artifacts / "instalado" / "journal.txt")
+            power_off(vm, agent, report, "el sistema instalado se apaga tras actualizar")
+            agent = None
+            stage = "actualizado"
+            vm, agent = boot_disk(disk, artifacts / "actualizado", report,
+                                  "el disco arranca después de actualizar", timeout)
+            after_upgrade(vm, agent, report, artifacts, password, new_version, timeout)
+            dump_journal(agent, artifacts / "actualizado" / "journal.txt")
         if any(not c["ok"] for c in report.checks):
             result = "fallo-validacion"
     except Stop as stop:
@@ -486,7 +754,7 @@ def main() -> int:
         report.facts["detalle"] = str(stop)
         print(f"  ✗ {stop}")
         if agent is not None:
-            dump_journal(agent, artifacts / stage / "journal.txt")
+            dump_journal(agent, artifacts / ("instalado" if stage == "actualizacion" else stage) / "journal.txt")
             if stage == "live":
                 try:
                     _, full = guest_sh(agent, f"cat {SESSION_LOG} {CALAMARES_LOG} 2>/dev/null", timeout=60)
@@ -498,7 +766,7 @@ def main() -> int:
         report.facts["traceback"] = traceback.format_exc()
         report.check("el arnés terminó", False, f"{type(exc).__name__}: {exc}")
         if agent is not None:
-            dump_journal(agent, artifacts / stage / "journal.txt")
+            dump_journal(agent, artifacts / ("instalado" if stage == "actualizacion" else stage) / "journal.txt")
     finally:
         report.facts["seconds"] = round(time.monotonic() - started)
         vm.stop()

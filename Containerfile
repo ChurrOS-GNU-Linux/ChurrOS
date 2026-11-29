@@ -66,6 +66,7 @@ RUN pacman-key --init \
         cpio \
         kmod \
         lld \
+        minisign \
         nodejs \
         python \
         python-yaml \
