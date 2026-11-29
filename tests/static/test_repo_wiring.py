@@ -1362,14 +1362,15 @@ class TestShLayersTest(unittest.TestCase):
 
     def test_each_option_reaches_only_its_layer(self):
         expect = {
-            "": ({CHECK_SH}, {"scripts/test-tour.py", "tests/vm/boot_smoke.py"}),
+            "": ({CHECK_SH}, {"scripts/test-tour.py", "tests/vm/boot_smoke.py", "tests/vm/install_e2e.py"}),
             "--container": ({"tests/container/test_arch_repos.py"},
                             {"scripts/test-tour.py", "tests/mutations/run_mutations.py", CHECK_SH}),
             "--container --mutations": ({"tests/mutations/run_mutations.py"}, set()),
             "--gui": ({"scripts/test-tour.py", "scripts/test-gui-smoke.py"}, {"tests/container/test_arch_repos.py"}),
             # [ "$1" = --iso ] && RUN_ISO=1 || RUN_BOOT=1: cada una, la suya.
-            "--iso": ({"tests/iso/check_iso.py"}, {"tests/vm/boot_smoke.py"}),
-            "--boot": ({"tests/vm/boot_smoke.py"}, {"tests/iso/check_iso.py"}),
+            "--iso": ({"tests/iso/check_iso.py"}, {"tests/vm/boot_smoke.py", "tests/vm/install_e2e.py"}),
+            "--boot": ({"tests/vm/boot_smoke.py"}, {"tests/iso/check_iso.py", "tests/vm/install_e2e.py"}),
+            "--install": ({"tests/vm/install_e2e.py"}, {"tests/iso/check_iso.py", "tests/vm/boot_smoke.py"}),
         }
         for args, (present, absent) in expect.items():
             with self.subTest(args=args):

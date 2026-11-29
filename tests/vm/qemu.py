@@ -9,8 +9,7 @@ Arranca una ISO (o un disco) sin pantalla y deja tres canales:
   aparece el puerto virtio org.qemu.guest_agent.0, así que la prueba ejecuta
   comandos en la sesión Live sin tocar la ISO ni depender de la consola.
 
-Solo biblioteca estándar. La usan boot_smoke.py y las pruebas que vengan
-(instalación, segundo arranque).
+Solo biblioteca estándar. La usan boot_smoke.py e install_e2e.py.
 """
 from __future__ import annotations
 
@@ -246,8 +245,12 @@ class VM:
 
     def __init__(self, *, iso: Path | None = None, disk: Path | None = None, arch: str = "x86_64",
                  firmware: str = "uefi", memory: int = 4096, cpus: int = 4,
-                 artifacts: Path, accel: str | None = None, gpu: str = "auto"):
+                 artifacts: Path, accel: str | None = None, gpu: str = "auto",
+                 disk_serial: str | None = None):
         self.iso, self.disk, self.arch, self.firmware = iso, disk, arch, firmware
+        # Número de serie del disco virtio: el invitado lo ve en lsblk y en
+        # /dev/disk/by-id, y la prueba de instalación lo exige antes de borrar.
+        self.disk_serial = disk_serial
         # niri (26.04) descarta los renderizadores EGL por software: con una
         # virtio-vga sin virgl arranca sin ninguna salida y la pantalla queda
         # negra. 'virgl' da 3D al invitado (llvmpipe en el host si no hay GPU).
@@ -291,7 +294,10 @@ class VM:
             cmd += ["-device", "virtio-scsi-pci,id=scsi0",
                     "-device", "scsi-cd,bus=scsi0.0,drive=cd0,bootindex=0",
                     "-drive", f"id=cd0,if=none,format=raw,readonly=on,media=cdrom,file={self.iso}"]
-        if self.disk:
+        if self.disk and self.disk_serial:
+            cmd += ["-drive", f"id=disk0,if=none,file={self.disk},format=qcow2,cache=writeback,discard=unmap",
+                    "-device", f"virtio-blk-pci,drive=disk0,serial={self.disk_serial}"]
+        elif self.disk:
             cmd += ["-drive", f"file={self.disk},if=virtio,format=qcow2,cache=writeback,discard=unmap"]
         return cmd
 

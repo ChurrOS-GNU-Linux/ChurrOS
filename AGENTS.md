@@ -16,7 +16,7 @@
 ./churros run --fresh        # Reset OVMF_VARS.fd so UEFI boots from CD-ROM instead of an existing install
 ./churros clean              # Remove work/ and out/ (also runs sudo rm -rf)
 ./churros check              # Static checks (scripts/cli/check.sh) + the tests/static suite
-./churros test               # Same as check; layers: --container, --rust, --gui, --iso [ISO], --boot [ISO], --mutations
+./churros test               # Same as check; layers: --container, --rust, --gui, --iso [ISO], --boot [ISO], --install [ISO], --mutations
 ./churros apps               # Open distro apps on the host (GTK preview is dummy; Calamares uses a tmp overlay)
 ./churros doctor             # Check tools per distro (Arch: mkarchiso & co.; elsewhere: podman/docker for --container)
 ./churros info               # Project information
@@ -57,6 +57,7 @@ Full guide: `docs/testing.md`. Layers, cheapest first (each catches what the pre
 3. `./churros rust`, `./churros test --gui` (in the container, under GTK Broadway: `scripts/test-tour.py` drives the tour's widgets; `scripts/test-gui-smoke.py` builds release and starts every deployed app and every popup twice, with the external tools absent and failing, and fails if one dies or panics within 5 s) and `./churros test --container` (`tests/container/`: package lists against the real Arch repos, `tests/command_providers.toml`/`unit_providers.toml` against `pacman -F`, `niri validate` on the shipped configs and on every config.kdl churros-settings writes). Run in `rust.yml` (x86_64 and arm64). The Rust crates carry `#[test]` (`services`, `preferences`, `churros-welcome` and `churros-tour`, among others); `./churros rust` runs `cargo test` over the workspace.
 4. `./churros test --iso [ISO]` (`tests/iso/check_iso.py`): audits a built ISO without booting it (El Torito, search uuid, real modes inside `airootfs.sfs`, ELF arch and libraries of the Rust apps and Calamares, greetd session, users, pkglist, systemd links, `/etc/calamares`).
 5. `./churros test --boot [ISO]` (`tests/vm/boot_smoke.py`): boots the ISO in QEMU through the real firmware path and inspects the Live session through `qemu-guest-agent` (failed system and user units, the active `churros` session opened by greetd, desktop processes, niri windows incl. Settings and the control center, journal, core dumps, screenshot). Artifacts in `out/boot-*`. `.github/workflows/iso.yml` runs nightly on main and manually, not on pull requests: it builds and audits x86_64 editions and boots the Live session. BIOS boot is included when selected by the workflow. `.github/workflows/iso-arm64.yml` builds and audits aarch64 daily and manually, but does not boot it.
+6. `./churros test --install [ISO]` (`tests/vm/install_e2e.py`, #297): installs the niri x86_64 ISO to an empty QCOW2 (the VM's only disk, serial `churros-e2e-target`, checked before Calamares opens) by driving the real Calamares with QEMU key events (every step confirmed in the `calamares -d` log, including that the partition queue touches only that disk), then boots only the disk (UEFI fallback loader) and checks the installed system: no Live user/NOPASSWD/SSH host keys, ReGreet without autologin, no failed units, and a real ReGreet login with the account Calamares created. `report.json` `resultado`: completa, bloqueo-ui, error, timeout, fallo-arranque, fallo-validacion. Runs in `iso.yml` after the UEFI boot, niri edition only.
 
 The complete Rust workspace is built and tested by `./churros rust` in `rust.yml`; `ci.yml` runs the repository check and mutation self-test, not a separate `cargo test -p churros-services` step.
 
@@ -73,7 +74,7 @@ Rules (most contributions are AI-assisted; these keep the net intact):
 
 `scripts/test-polkit-pkexec.sh` (`.github/workflows/polkit.yml`) runs against real polkitd and pkexec in an Arch container; it needs root, so do not run it on your machine. If you change a pkexec caller, change `50-churros-store.rules` and the caller table in `scripts/test-polkit-rules.js` with it.
 
-Manual verification in QEMU (what is not automated yet: the Calamares install to disk and the first boot of the installed system):
+Manual verification in QEMU (what is not automated yet: installing the XFCE and server editions, BIOS and aarch64 installs; niri x86_64 UEFI is covered by `--install`):
 
 ```bash
 ./churros run

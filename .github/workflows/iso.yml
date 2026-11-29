@@ -4,7 +4,8 @@ name: ISO x86_64
 # (./churros build --container), se audita su contenido sin arrancarla
 # (tests/iso/check_iso.py) y se arranca en QEMU con KVM hasta el escritorio
 # Live (tests/vm/boot_smoke.py: systemd sin unidades fallidas, sesión gráfica
-# de churros, procesos del escritorio, ventana de bienvenida, captura).
+# de churros, procesos del escritorio, ventana de bienvenida, captura). En
+# niri, además, instala con Calamares y arranca el disco (tests/vm/install_e2e.py).
 #
 # Es la única capa que ve el producto final: las pruebas de ci.yml modelan el
 # sistema a partir del repo, pero un paquete renombrado en Arch, un permiso
@@ -79,7 +80,8 @@ jobs:
     name: Build, audit and boot (${{ matrix.edition }})
     needs: matrix
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    # 120: la instalación completa de niri (install_e2e.py) suma unos 15-25 min.
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -133,6 +135,15 @@ jobs:
       - name: Boot ISO in QEMU (UEFI)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: python3 tests/vm/boot_smoke.py out/*.iso --edition "$EDITION" --artifacts out/reports/boot-uefi
+
+      # Instalación completa (#297): Calamares de verdad, conducido con el
+      # teclado de QEMU, sobre un QCOW2 vacío que es el único disco de la VM;
+      # después arranca solo el disco e inicia sesión con la cuenta creada.
+      # Por ahora solo niri por UEFI: XFCE, server y BIOS, cuando pasen aquí.
+      - name: Install to disk and first boot in QEMU (UEFI)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.edition == 'niri' }}
+        timeout-minutes: 40
+        run: python3 tests/vm/install_e2e.py out/*.iso --artifacts out/reports/install-uefi
 
       # 2 GiB es el mínimo que ChurrOS promete (docs/memory.md): la sesión
       # tiene que llegar al escritorio y el informe deja la memoria en reposo.
