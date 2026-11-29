@@ -338,6 +338,19 @@ def install(vm: VM, agent, report: Report, artifacts: Path, password: str, timeo
 
 # ------------------------------------------------------------ fase 2
 
+def wait_boot(agent, timeout: float) -> tuple[bool, str]:
+    """Espera a que systemd termine de arrancar: (terminó bien, estado).
+
+    `--wait` bloquea hasta el final del arranque, que en un runner sin GPU
+    pasa de un minuto: el comando lleva todo el presupuesto (timeout de
+    coreutils dentro del invitado) y el agente espera algo más que eso. Con
+    el límite por defecto de guest_sh (60 s), la prueba abortaba en GitHub
+    con un sistema que arrancaba bien (#426)."""
+    _, out = guest_sh(agent, f"timeout {int(timeout)} systemctl is-system-running --wait", timeout=timeout + 30)
+    state = out.strip().splitlines()[-1].strip() if out.strip() else ""
+    return state in ("running", "degraded"), state
+
+
 def first_boot(vm: VM, agent, report: Report, artifacts: Path, password: str, target: str,
                edition: str, version: str, live_keys: str, timeout: float) -> None:
     done = artifacts / "instalado"
@@ -347,7 +360,7 @@ def first_boot(vm: VM, agent, report: Report, artifacts: Path, password: str, ta
     _, out = guest_sh(agent, "cat /etc/churros-edition; . /etc/os-release; echo $VERSION_ID")
     report.check("edición y versión de la ISO", out.split() == [edition, version], out)
 
-    ok, out = poll(agent, "systemctl is-system-running --wait", lambda o: o.strip() in ("running", "degraded"), timeout)
+    ok, out = wait_boot(agent, timeout)
     _, failed = guest_sh(agent, "systemctl --failed --no-legend --plain")
     report.check("ninguna unidad fallida", ok and not failed.strip(), failed or out)
     _, out = guest_sh(agent, "systemctl is-active NetworkManager greetd")
@@ -380,7 +393,7 @@ def first_boot(vm: VM, agent, report: Report, artifacts: Path, password: str, ta
     finally:
         keyboard.close()
     ok, out = poll(agent, f"loginctl list-sessions --no-legend | grep -w {LOGIN}; pgrep -u {LOGIN} -x niri",
-                   lambda o: LOGIN in o and len(o.splitlines()) >= 2, 120)
+                   lambda o: LOGIN in o and len(o.splitlines()) >= 2, timeout)
     if not report.check(f"inicio de sesión de {LOGIN} con su contraseña", ok, out):
         screenshot(agent, "greeter", greeter_uid, done / "02-login-fallido.png")
         return
