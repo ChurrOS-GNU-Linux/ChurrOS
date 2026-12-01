@@ -1,0 +1,39 @@
+# #427: una lectura errónea pasajera del medio no debe declarar corrupta una
+# ISO buena, y una ISO corrupta de verdad tiene que seguir parando la
+# instalación antes de unpackfs.
+
+[[mutation]]
+name = "test_calamares_config: la suma de airootfs.sfs no se repite"
+file = "installer/calamares/modules/shellprocess-boot-nocow.conf"
+find = "sync; echo 1 > /proc/sys/vm/drop_caches; sha512sum --status -c airootfs.sha512; "
+replace = "false; "
+caught_by = "tests.static.test_calamares_config"
+expect = "un fallo pasajero no debe abortar la instalación"
+why = "Una sola lectura errónea bajo carga mostraría «tu ISO está corrupta» con una ISO perfecta."
+
+[[mutation]]
+name = "test_calamares_config: la segunda lectura sale de la caché"
+file = "installer/calamares/modules/shellprocess-boot-nocow.conf"
+find = "sync; echo 1 > /proc/sys/vm/drop_caches; "
+replace = "sync; "
+caught_by = "tests.static.test_calamares_config"
+expect = "la segunda lectura debe hacerse tras vaciar la caché de páginas"
+why = "Los datos erróneos se quedan en la caché de páginas: releer sin vaciarla devuelve el mismo error."
+
+[[mutation]]
+name = "test_calamares_config: una ISO corrupta pasa si falla la segunda lectura"
+file = "installer/calamares/modules/shellprocess-boot-nocow.conf"
+find = "sha512sum --status -c airootfs.sha512; }; }"
+replace = "sha512sum --status -c airootfs.sha512 || true; }; }"
+caught_by = "tests.static.test_calamares_config"
+expect = "una ISO corrupta de verdad debe detener la instalación"
+why = "Repetir la lectura no puede servir para dejar pasar una ISO corrupta a unpackfs."
+
+[[mutation]]
+name = "test_calamares_config: la suma vuelve al tiempo límite de 30 s"
+file = "installer/calamares/modules/shellprocess-boot-nocow.conf"
+find = "    timeout: 900\n"
+replace = "    timeout: 30\n"
+caught_by = "tests.static.test_calamares_config"
+expect = "la suma de airootfs.sfs necesita tiempo para dos lecturas lentas"
+why = "~2,6 GiB a ~30 MB/s (USB 2.0) tardan más de 80 s: Calamares mataría la comprobación y abortaría la instalación."

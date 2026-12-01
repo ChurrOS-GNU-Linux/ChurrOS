@@ -1099,6 +1099,70 @@ class CalamaresConfigTest(unittest.TestCase):
                 self.fail(f"boot-nocow debe validar airootfs.sha512 antes de unpackfs: falta {required}")
         self.assertLess(sequence.index("shellprocess@boot-nocow"), sequence.index("unpackfs"))
 
+    def checksum_entry(self) -> tuple[str, object, dict]:
+        boot_nocow = (self.instances().get("boot-nocow") or {}).get("config")
+        self.assertIsInstance(boot_nocow, str)
+        data = self.load(MODULES / boot_nocow)
+        entry = next(((command, item) for command, item in command_entries(data.get("script"))
+                      if command and "sha512sum" in command), None)
+        self.assertIsNotNone(entry, "boot-nocow debe validar airootfs.sha512 antes de unpackfs")
+        return entry[0], entry[1], data
+
+    def test_live_image_checksum_has_time_for_two_reads(self):
+        """~2,6 GiB leídos hasta dos veces: 30 s no alcanzan en un USB lento (#427)."""
+        _command, item, data = self.checksum_entry()
+        timeout = item.get("timeout", data.get("timeout", 10)) if isinstance(item, dict) else data.get("timeout", 10)
+        self.assertGreaterEqual(timeout, 600,
+                                "la suma de airootfs.sfs necesita tiempo para dos lecturas lentas (#427)")
+
+    def run_checksum(self, results: list[int]) -> tuple[int, str, list[str]]:
+        """Ejecuta el comando real con un sha512sum falso que devuelve `results` en orden."""
+        command, _item, _data = self.checksum_entry()
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            media, bin_dir = tmp / "bootmnt/churros/x86_64", tmp / "bin"
+            media.mkdir(parents=True)
+            bin_dir.mkdir()
+            drop = tmp / "drop_caches"
+            log = tmp / "log"
+            (bin_dir / "uname").write_text("#!/bin/sh\necho x86_64\n")
+            (bin_dir / "sync").write_text(f"#!/bin/sh\necho sync >> '{log}'\n")
+            (bin_dir / "sha512sum").write_text(
+                "#!/bin/sh\n"
+                f"n=$(grep -c sha '{log}' 2>/dev/null); n=${{n:-0}}\n"
+                f"echo \"sha $* cache=$(cat '{drop}' 2>/dev/null)\" >> '{log}'\n"
+                f"set -- {' '.join(map(str, results))}\n"
+                "shift \"$n\"; exit \"${1:-0}\"\n")
+            for tool in bin_dir.iterdir():
+                tool.chmod(0o755)
+            script = (command.replace("/run/archiso/bootmnt/churros", str(tmp / "bootmnt/churros"))
+                      .replace("/proc/sys/vm/drop_caches", str(drop)))
+            proc = subprocess.run(["bash", "-c", script], capture_output=True, text=True,
+                                  env={**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}"})
+            lines = log.read_text().splitlines() if log.exists() else []
+            return proc.returncode, proc.stderr, lines
+
+    def test_live_image_checksum_retries_once(self):
+        """Una lectura errónea pasajera no declara corrupta la ISO; dos sí (#427)."""
+        testlib.require_tool(self, "bash")
+        code, err, log = self.run_checksum([0])
+        self.assertEqual((code, len([line for line in log if line.startswith("sha")])), (0, 1),
+                         f"una ISO buena se valida con una sola lectura de airootfs.sha512: {log} {err}")
+
+        code, err, log = self.run_checksum([1, 0])
+        self.assertEqual(code, 0, f"un fallo pasajero no debe abortar la instalación: {err}")
+        shas = [line for line in log if line.startswith("sha")]
+        self.assertEqual(len(shas), 2, "tras un fallo hay que leer otra vez")
+        self.assertTrue(shas[0].endswith("cache="), log)
+        self.assertTrue(shas[1].endswith("cache=1"),
+                        f"la segunda lectura debe hacerse tras vaciar la caché de páginas: {log}")
+        self.assertNotIn("corrupt", err)
+
+        code, err, log = self.run_checksum([1, 1])
+        self.assertEqual(code, 1, "una ISO corrupta de verdad debe detener la instalación")
+        self.assertEqual(len([line for line in log if line.startswith("sha")]), 2)
+        self.assertIn("corrupt", err)
+
     def test_4_simulation(self):
         """fix-boot sobre los presets reales y limpieza de [churros] en pacman.conf."""
         testlib.require_tool(self, "bash")
