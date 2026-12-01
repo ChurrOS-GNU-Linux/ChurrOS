@@ -1,0 +1,12 @@
+# Desde #434 la CI instala minisign. La prueba de «sin minisign y sin root,
+# el actualizador aborta» se saltaba cuando el sistema lo tenía y el modo
+# estricto lo contaba como fallo: ahora oculta minisign del PATH y corre siempre.
+
+[[mutation]]
+name = "churros-update-utils: sin minisign ni root sigue sin verificar la firma"
+file = "archiso/airootfs/usr/bin/churros-update-utils"
+find = '    die "falta minisign para verificar la firma del manifiesto (sudo pacman -S minisign)"'
+replace = "    return 0"
+caught_by = "python3 scripts/test-privileged-helpers.py"
+expect = "falta minisign"
+why = "Sin minisign el actualizador seguiría con un manifiesto cuya firma nadie ha comprobado."
