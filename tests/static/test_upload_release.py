@@ -2,6 +2,7 @@
 
 import importlib.util
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -29,6 +30,69 @@ class IsoSums(unittest.TestCase):
             self.assertEqual(names[-1], "SHA256SUMS", "SHA256SUMS (la versión actual) se sube el último")
             for path in files:
                 self.assertEqual(path.read_text(encoding="utf-8"), text)
+
+
+class SignedSums(unittest.TestCase):
+    """#315: SHA256SUMS va firmado con la clave de las actualizaciones, verificado antes de subirlo."""
+
+    def setUp(self):
+        testlib.require_tool(self, "minisign")
+        self.upload = load_upload_release()
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(__import__("shutil").rmtree, self.tmp)
+        self.keys = {}
+        for name in ("buena", "otra"):
+            subprocess.run(["minisign", "-G", "-W", "-f", "-p", str(self.tmp / f"{name}.pub"),
+                            "-s", str(self.tmp / f"{name}.key")], check=True, capture_output=True)
+            self.keys[name] = (self.tmp / f"{name}.key", self.tmp / f"{name}.pub")
+        self.text = "a" * 64 + "  ChurrOS-9.9-niri-x86_64.iso\n"
+
+    def sign(self, key: str, pubkey: str = "buena", version: str = "9.9"):
+        def sign(path):
+            return self.upload.sign_sums(path, version, self.keys[key][0], self.keys[pubkey][1])
+        return sign
+
+    def test_signed_and_verified_before_upload(self):
+        files = self.upload.signed_sums_files(self.tmp, "9.9", self.text, self.sign("buena"))
+        self.assertEqual([p.name for p in files],
+                         ["SHA256SUMS-9.9", "SHA256SUMS-9.9.minisig", "SHA256SUMS", "SHA256SUMS.minisig"],
+                         "[signed-sums] cada fichero de sumas sube con su firma")
+        for sums, signature in (files[0:2], files[2:4]):
+            self.assertIsNone(self.upload.sums_signature_problem(
+                sums.read_text(), signature.read_text(), "9.9", self.keys["buena"][1]),
+                f"[signed-sums] {signature.name} no verifica {sums.name}")
+
+    def test_a_key_that_is_not_the_published_one_is_refused(self):
+        with self.assertRaises(RuntimeError, msg="[signed-sums] se firmó con una clave que no es la publicada"):
+            self.upload.signed_sums_files(self.tmp, "9.9", self.text, self.sign("otra", pubkey="buena"))
+        self.assertFalse((self.tmp / "SHA256SUMS-9.9.minisig").exists(), "una firma rechazada no se queda")
+
+    def test_a_signature_is_bound_to_its_version_and_content(self):
+        files = self.upload.signed_sums_files(self.tmp, "9.9", self.text, self.sign("buena"))
+        signature = files[1].read_text()
+        pub = self.keys["buena"][1]
+        self.assertIn("comentario", self.upload.sums_signature_problem(self.text, signature, "9.10", pub) or "",
+                      "[signed-sums] la firma de la 9.9 no puede pasar por la de otra versión")
+        self.assertIsNotNone(self.upload.sums_signature_problem(self.text.replace("a", "b"), signature, "9.9", pub),
+                             "[signed-sums] unas sumas cambiadas no pueden pasar con la firma original")
+
+    def test_iso_upload_needs_the_secret_key_before_anything(self):
+        env = {k: v for k, v in __import__("os").environ.items() if k != "CHURROS_RELEASE_SECRET_KEY"}
+        env["CHURROS_UPLOAD_PASSWORD"] = "no-se-usa"
+        result = subprocess.run([sys.executable, str(testlib.ROOT / "scripts/upload-release.py"), "--iso-only",
+                                 "--url", "http://127.0.0.1:9"], capture_output=True, text=True, env=env, timeout=30)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("CHURROS_RELEASE_SECRET_KEY", result.stderr,
+                      "[signed-sums] sin la clave privada no se sube ninguna ISO sin firma")
+        self.assertNotIn("Conectando", result.stdout, "se comprueba antes de conectar con el servidor")
+
+
+class SignedSumsDocs(unittest.TestCase):
+    def test_docs_show_the_published_pubkey(self):
+        upload = load_upload_release()
+        pubkey = upload.PUBKEY.read_text(encoding="utf-8").splitlines()[-1].strip()
+        self.assertIn(f"-P {pubkey}", (testlib.ROOT / "docs/release.md").read_text(encoding="utf-8"),
+                      "[signed-sums] docs/release.md tiene que enseñar la clave pública que firma de verdad")
 
 
 def tiny_iso(directory: Path, arch: str, version: str, edition: str, pkglist: str | None = None) -> Path:
@@ -113,15 +177,20 @@ class ReleaseNotes(unittest.TestCase):
                        base + self.XFCE: (200, "", 2_634_776_576),
                        base + "ChurrOS-9.9-niri-x86_64.paquetes.txt": (200, self.inventories[self.NIRI], 0),
                        base + "ChurrOS-9.9-xfce-x86_64.paquetes.txt": (200, self.inventories[self.XFCE], 0),
-                       base + "SHA256SUMS-9.9": (200, self.SUMS, len(self.SUMS))}
+                       base + "SHA256SUMS-9.9": (200, self.SUMS, len(self.SUMS)),
+                       base + "SHA256SUMS-9.9.minisig": (200, "firma buena", 0)}
         self.asked = []
 
     def probe(self, url, method="HEAD"):
         self.asked.append((method, url))
         return self.served.get(url, (404, "", 0))
 
+    def check_signature(self, sums, signature, version):
+        return None if (sums, signature, version) == (self.SUMS, "firma buena", "9.9") else "firma mala"
+
     def notes(self):
-        return self.upload.release_notes("9.9", self.ISOS, self.SUMS, self.inventories, probe=self.probe)
+        return self.upload.release_notes("9.9", self.ISOS, self.SUMS, self.inventories, probe=self.probe,
+                                         check_signature=self.check_signature)
 
     def test_notes_link_every_iso_with_edition_arch_and_hash(self):
         notes, problems = self.notes()
@@ -133,7 +202,11 @@ class ReleaseNotes(unittest.TestCase):
                       f"| [lista]({base}ChurrOS-9.9-xfce-x86_64.paquetes.txt) | `{'b' * 64}` |", notes)
         self.assertIn(f"[SHA256SUMS-9.9]({base}SHA256SUMS-9.9)", notes)
         self.assertIn("sha256sum -c SHA256SUMS-9.9", notes)
-        self.assertIn("no van firmadas", notes, "las notas tienen que decir que las sumas no están firmadas")
+        pubkey = self.upload.PUBKEY.read_text(encoding="utf-8").splitlines()[-1].strip()
+        self.assertIn(f"minisign -Vm SHA256SUMS-9.9 -P {pubkey}", notes,
+                      "[signed-sums] las notas enseñan a verificar la firma con la clave del repositorio")
+        self.assertIn(f"[SHA256SUMS-9.9.minisig]({base}SHA256SUMS-9.9.minisig)", notes)
+        self.assertIn("Trusted comment: ChurrOS ISO SHA256SUMS v9.9", notes)
         self.assertNotIn("actions/runs", notes, "nunca un artefacto de workflow")
         self.assertEqual({url for _, url in self.asked}, set(self.served), "hay que comprobar cada enlace")
 
@@ -154,6 +227,17 @@ class ReleaseNotes(unittest.TestCase):
         notes, problems = self.notes()
         self.assertEqual(notes, "", "[notes-checked] el SHA256SUMS del servidor no es el de estas ISO")
         self.assertTrue(any("no coincide" in p for p in problems), problems)
+
+    def test_the_signature_must_be_published_and_valid(self):
+        url = self.upload.DOWNLOAD_BASE + "SHA256SUMS-9.9.minisig"
+        self.served[url] = (200, "firma de otra cosa", 0)
+        notes, problems = self.notes()
+        self.assertEqual(notes, "", "[signed-sums] las notas se escribieron con una firma que no vale")
+        self.assertTrue(any("firma mala" in p for p in problems), problems)
+        del self.served[url]
+        notes, problems = self.notes()
+        self.assertEqual(notes, "", "[signed-sums] las notas se escribieron sin firma publicada")
+        self.assertTrue(any(".minisig: HTTP 404" in p for p in problems), problems)
 
     def test_the_package_inventory_must_be_published_as_is(self):
         base = self.upload.DOWNLOAD_BASE

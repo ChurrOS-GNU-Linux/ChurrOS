@@ -1,0 +1,48 @@
+# #315: SHA256SUMS de las ISO va firmado con la clave minisign de las
+# actualizaciones, verificado con la clave pública del repositorio antes de
+# subir nada, y las notas de la release no se escriben sin una firma válida.
+
+[[mutation]]
+name = "upload-release: no comprueba la firma recién hecha"
+file = "scripts/upload-release.py"
+find = "        signature.unlink(missing_ok=True)\n        raise RuntimeError(problem)\n"
+replace = "        pass\n"
+caught_by = "tests.static.test_upload_release"
+expect = "[signed-sums] se firmó con una clave que no es la publicada"
+why = "Una clave privada equivocada publicaría una firma que nadie puede verificar con la clave del repositorio."
+
+[[mutation]]
+name = "upload-release: acepta la firma de otra versión"
+file = "scripts/upload-release.py"
+find = '    if f"Trusted comment: {comment}" not in verified.stdout:'
+replace = "    if False:"
+caught_by = "tests.static.test_upload_release"
+expect = "[signed-sums] la firma de la 9.9 no puede pasar por la de otra versión"
+why = "Sin el comentario de confianza, unas sumas viejas firmadas pasarían por las de la versión nueva."
+
+[[mutation]]
+name = "upload-release: las notas no comprueban la firma publicada"
+file = "scripts/upload-release.py"
+find = "        problem = check_signature(sums, served_signature, version)"
+replace = "        problem = None"
+caught_by = "tests.static.test_upload_release"
+expect = "[signed-sums] las notas se escribieron con una firma que no vale"
+why = "Las notas enseñarían a verificar una firma que en el servidor no coincide con las sumas."
+
+[[mutation]]
+name = "upload-release: SHA256SUMS sube sin su firma"
+file = "scripts/upload-release.py"
+find = "    return [versioned, signature, current, current_signature]"
+replace = "    return [versioned, signature, current]"
+caught_by = "tests.static.test_upload_release"
+expect = "[signed-sums] cada fichero de sumas sube con su firma"
+why = "Quien descarga el SHA256SUMS de la versión actual no tendría firma con la que comprobarlo."
+
+[[mutation]]
+name = "upload-release: sube las ISO sin la clave privada"
+file = "scripts/upload-release.py"
+find = "        if not secret_key or not Path(secret_key).is_file():"
+replace = "        if False:"
+caught_by = "tests.static.test_upload_release"
+expect = "[signed-sums] sin la clave privada no se sube ninguna ISO sin firma"
+why = "Se publicarían ISO sin firma de sus sumas, y se notaría después de subir 2,7 GB."

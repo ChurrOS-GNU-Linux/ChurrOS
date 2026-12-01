@@ -89,11 +89,25 @@ sha256sum -c SHA256SUMS
 cd ../..
 ```
 
-**Estado actual: pendiente.** Las ISO 1.5 y 1.5.7 tienen su `SHA256SUMS-<versión>` tanto en el servidor oficial como adjunto a su GitHub Release. El manifiesto OTA (`updates.json`) sí va firmado con minisign desde la 1.5; el de las ISO, no. El manifiesto no está firmado y no hay una cadena de confianza publicada: una suma compartida por el mismo publicador no autentica el origen. No se debe anunciar autenticidad verificada hasta completar y probar esa cadena de confianza. Una suma SHA-256 descargada del mismo servidor detecta corrupción accidental, pero no protege contra la sustitución coordinada de ISO y suma. Antes de una publicación estable, custodiar una clave de firma offline o en un servicio de firma aprobado, registrar su huella en un canal independiente, firmar el manifiesto de sumas y verificar la firma desde otra instalación antes de publicar. Nunca añadir una clave privada al repositorio, a la ISO o al CI como texto plano.
+**Firma (#315).** Desde la 1.6, `SHA256SUMS-<versión>` va firmado con minisign y la **misma clave que firma `updates.json`** (`FAEC06AD6400A2FE`). La clave pública está en el repositorio de GitHub (`archiso/airootfs/usr/share/churros/churros-release.pubkey`) y dentro de cada ISO desde la 1.5: es un canal distinto del servidor de descargas, así que quien cambiara una ISO y su suma en el servidor no podría falsificar la firma. Las sumas de la 1.5.7 y anteriores no están firmadas.
+
+- **Al subir:** `scripts/upload-release.py --iso-only` exige `CHURROS_RELEASE_SECRET_KEY` antes de conectar con el servidor; sin ella no sube ninguna ISO. Firma `SHA256SUMS-<versión>` (pide la contraseña de la clave) con el comentario de confianza `ChurrOS ISO SHA256SUMS v<versión>`, comprueba la firma con la clave pública del repositorio y, si no coincide (otra clave privada), para antes de subir. Sube `SHA256SUMS-<versión>`, `SHA256SUMS` y un `.minisig` para cada uno; el contenido es el mismo, así que la firma también.
+- **Notas de la release:** `--release-notes` no las escribe si `SHA256SUMS-<versión>.minisig` falta en el servidor o no firma las sumas locales. Las notas llevan la clave pública y las órdenes para verificar.
+- **Custodia:** la clave privada sigue donde está la de las actualizaciones: fuera del repositorio, de la ISO y de la CI, en la máquina de quien publica (`~/.churros-keys/churros-release.key`), con contraseña y con una copia fuera de línea. Nunca se pasa a un workflow ni a otra persona por chat.
+- **Rotación:** si la clave se pierde o se filtra, se crea otra, la nueva clave pública entra en el repositorio con una propuesta de cambio revisada por otra persona y se anuncia en la release siguiente. Las firmas viejas siguen verificándose con la clave vieja, que se queda documentada aquí.
+
+Para verificar una descarga (con la ISO, `SHA256SUMS-<versión>` y su `.minisig` en la misma carpeta):
+
+```bash
+minisign -Vm SHA256SUMS-<versión> -P RWT+ogBkrQbs+jBYJykpZ2DuSFgh9nSHdS6KmnUU+wFQUQsotjpGfzYH
+sha256sum -c SHA256SUMS-<versión> --ignore-missing
+```
+
+La primera orden tiene que decir `Signature and comment signature verified` y `Trusted comment: ChurrOS ISO SHA256SUMS v<versión>`; si el comentario es de otra versión, son las sumas de otra publicación. Nunca añadir una clave privada al repositorio, a la ISO o al CI como texto plano.
 
 ### 5. Subir las ISO
 
-- **download.churroslinux.org**: las ISO y `SHA256SUMS`; publicar la firma todavía es un objetivo pendiente. Tras el paso 6, también los `.torrent`.
+- **download.churroslinux.org**: las ISO, `SHA256SUMS` y su firma `.minisig` (`CHURROS_RELEASE_SECRET_KEY=~/.churros-keys/churros-release.key python3 scripts/upload-release.py --iso-only`). Tras el paso 6, también los `.torrent`.
 - **SourceForge** ([churr-os](https://sourceforge.net/projects/churr-os/files/)), en una carpeta por versión. Para ficheros de más de 100 MB SourceForge [recomienda rsync](https://sourceforge.net/p/forge/documentation/Files/), porque permite reanudar la subida:
 
   ```bash
