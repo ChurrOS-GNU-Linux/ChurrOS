@@ -275,6 +275,12 @@ consola serie, la línea de QEMU, `journal.txt` y capturas de cada paso
 (hechas con `grim` dentro del invitado). Se guardan también cuando falla.
 El QCOW2 se borra al terminar salvo con `--keep-disk`.
 
+**Relectura del medio (#427).** Si la comprobación de `airootfs.sfs` de
+`shellprocess@boot-nocow` tuvo que leerlo dos veces, la instalación sigue y
+la prueba no falla, pero `report.json` lleva `"relectura_airootfs": true`,
+queda `dmesg-relectura.txt` del Live y, en GitHub Actions, la ejecución
+muestra un aviso. Es el punto de partida para buscar la causa.
+
 ```bash
 ./churros test --install                       # la ISO más reciente de out/
 python3 tests/vm/install_e2e.py out/ChurrOS-*.iso --keep-disk

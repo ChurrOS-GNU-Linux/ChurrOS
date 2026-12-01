@@ -1,0 +1,21 @@
+# #427: la prueba de instalación anota si la comprobación de airootfs.sfs
+# tuvo que leerlo dos veces. Solo cuenta la salida del comando, no la línea
+# del registro que muestra el comando, y el texto es el del instalador.
+
+[[mutation]]
+name = "install_e2e: el aviso de relectura se busca en cualquier parte del registro"
+file = "tests/vm/install_e2e.py"
+find = 'rf"(?m)^\s*{re.escape(REREAD_WARNING)}"'
+replace = 'rf"{re.escape(REREAD_WARNING)}"'
+caught_by = "tests.static.test_install_e2e"
+expect = "[e2e-reread] la línea del comando no es el aviso"
+why = "Calamares escribe el comando en el registro: cada instalación aparecería con una lectura errónea que no ocurrió."
+
+[[mutation]]
+name = "install_e2e: el aviso que busca la prueba no es el del instalador"
+file = "tests/vm/install_e2e.py"
+find = 'REREAD_WARNING = "Warning: airootfs.sfs checksum mismatch on first read"'
+replace = 'REREAD_WARNING = "Warning: squashfs checksum mismatch on first read"'
+caught_by = "tests.static.test_install_e2e"
+expect = "[e2e-reread]"
+why = "Si el texto deja de coincidir con boot-nocow, la prueba nocturna no vería nunca la relectura."
