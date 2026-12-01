@@ -3013,10 +3013,10 @@ why = "Sin checksum=y, una ISO o un USB corruptos pasan al Live y el instalador 
 [[mutation]]
 name = "test_calamares_config: unpackfs copia el sistema Live sin validar el checksum"
 file = "installer/calamares/modules/shellprocess-boot-nocow.conf"
-find = "airootfs.sha512"
-replace = "airootfs.sfs"
+find = "{ sha512sum --status -c airootfs.sha512 || {"
+replace = "{ true || {"
 caught_by = "tests.static.test_calamares_config"
-expect = "boot-nocow debe validar airootfs.sha512 antes de unpackfs: falta airootfs.sha512"
+expect = "una ISO buena se valida con una sola lectura"
 why = "Si el medio se corrompe después de arrancar, Calamares debe detenerse antes de copiar el squashfs dañado al disco instalado."
 
 [[mutation]]
