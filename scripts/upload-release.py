@@ -25,6 +25,11 @@ DEFAULT_CHUNK_SIZE = 10 * 1024 * 1024  # 10 MB chunks (matches Cloudflare-safe l
 # Versión de la distro (VERSION): nombres de los bundles OTA y User-Agent.
 VERSION = (Path(__file__).resolve().parent.parent / "VERSION").read_text(encoding="utf-8").strip()
 USER_AGENT = f"ChurrOS-ReleaseUploader/{VERSION}"
+# Las sumas de las ISO se firman con la misma clave minisign que updates.json
+# (#315). La clave pública está en el repositorio de GitHub y en cada ISO desde
+# la 1.5: un canal distinto del servidor de descargas.
+PUBKEY = Path(__file__).resolve().parent.parent / "archiso/airootfs/usr/share/churros/churros-release.pubkey"
+SUMS_COMMENT = "ChurrOS ISO SHA256SUMS v{version}"
 
 
 def login(base_url: str, username: str, password: str) -> str:
@@ -138,6 +143,60 @@ def iso_sums_files(directory: Path, version: str, text: str) -> list[Path]:
     for path in (versioned, current):
         path.write_text(text, encoding="utf-8")
     return [versioned, current]
+
+
+def sign_sums(path: Path, version: str, secret_key: Path, pubkey: Path = PUBKEY, run=subprocess.run) -> Path:
+    """Firma `path` (SHA256SUMS-<versión>) con minisign y verifica la firma con
+    la clave pública del repositorio antes de dar nada por bueno (#315).
+
+    El comentario de confianza lleva la versión: una firma vieja no pasa por
+    la de otra versión. Devuelve la ruta del .minisig; lanza RuntimeError si la
+    firma no se puede crear o no la acepta `pubkey` (otra clave privada).
+    """
+    signature = path.with_name(path.name + ".minisig")
+    comment = SUMS_COMMENT.format(version=version)
+    signed = run(["minisign", "-S", "-s", str(secret_key), "-m", str(path), "-x", str(signature),
+                  "-t", comment])
+    if signed.returncode != 0 or not signature.is_file():
+        raise RuntimeError(f"minisign no firmó {path.name}")
+    problem = sums_signature_problem(path.read_text(encoding="utf-8"), signature.read_text(encoding="utf-8"),
+                                     version, pubkey, run=run)
+    if problem:
+        signature.unlink(missing_ok=True)
+        raise RuntimeError(problem)
+    return signature
+
+
+def sums_signature_problem(sums: str, signature: str, version: str, pubkey: Path = PUBKEY,
+                           run=subprocess.run) -> str | None:
+    """None si `signature` firma `sums` con `pubkey` y su comentario de
+    confianza es el de `version`; si no, el motivo."""
+    import tempfile
+    comment = SUMS_COMMENT.format(version=version)
+    with tempfile.TemporaryDirectory() as tmp:
+        sums_path, sig_path = Path(tmp) / "SHA256SUMS", Path(tmp) / "SHA256SUMS.minisig"
+        sums_path.write_text(sums, encoding="utf-8")
+        sig_path.write_text(signature, encoding="utf-8")
+        verified = run(["minisign", "-V", "-p", str(pubkey), "-m", str(sums_path), "-x", str(sig_path)],
+                       capture_output=True, text=True)
+    if verified.returncode != 0:
+        return f"la firma de SHA256SUMS-{version} no es válida con {pubkey.name}: {(verified.stderr or '').strip()}"
+    if f"Trusted comment: {comment}" not in verified.stdout:
+        return f"la firma de SHA256SUMS-{version} no lleva el comentario «{comment}»"
+    return None
+
+
+def signed_sums_files(directory: Path, version: str, text: str, sign) -> list[Path]:
+    """Las sumas de `iso_sums_files` y su firma, en el orden de subida.
+
+    `sign(ruta) -> ruta.minisig`. SHA256SUMS y SHA256SUMS-<versión> tienen el
+    mismo contenido, así que la misma firma vale para los dos.
+    """
+    versioned, current = iso_sums_files(directory, version, text)
+    signature = sign(versioned)
+    current_signature = directory / "SHA256SUMS.minisig"
+    current_signature.write_bytes(signature.read_bytes())
+    return [versioned, signature, current, current_signature]
 
 
 def iso_sums_text(files: list[Path]) -> str:
@@ -368,7 +427,7 @@ def human_size(size: int) -> str:
 
 
 def release_notes(version: str, isos: list[tuple[str, int]], sums: str, inventories: dict[str, str],
-                  probe=probe) -> tuple[str, list[str]]:
+                  probe=probe, check_signature=sums_signature_problem) -> tuple[str, list[str]]:
     """Sección «Descargas» de las notas de la GitHub Release (#340).
 
     Las ISO no caben en GitHub (2 GiB): la release las enlaza en el servidor
@@ -376,7 +435,8 @@ def release_notes(version: str, isos: list[tuple[str, int]], sums: str, inventor
     Antes de escribir nada comprueba que cada enlace existe con el tamaño de la
     ISO local, que su inventario de paquetes (`inventories`, nombre de ISO ->
     texto) está publicado igual que el local (#339) y que el
-    SHA256SUMS-<versión> del servidor es el local. Devuelve
+    SHA256SUMS-<versión> del servidor es el local y su .minisig lo firma la
+    clave pública del repositorio (#315). Devuelve
     (markdown, problemas); con algún problema el markdown va vacío.
     """
     names = [name for name, _ in isos]
@@ -409,6 +469,14 @@ def release_notes(version: str, isos: list[tuple[str, int]], sums: str, inventor
         problems.append(f"{sums_url}: HTTP {status or 'sin respuesta'}")
     elif served != sums:
         problems.append(f"{sums_url}: no coincide con las sumas de las ISO locales")
+    status, served_signature, _ = probe(sums_url + ".minisig", "GET")
+    if status != 200:
+        problems.append(f"{sums_url}.minisig: HTTP {status or 'sin respuesta'}")
+    else:
+        problem = check_signature(sums, served_signature, version)
+        if problem:
+            problems.append(f"{sums_url}.minisig: {problem}")
+    pubkey = PUBKEY.read_text(encoding="utf-8").splitlines()[-1].strip()
     if problems:
         return "", problems
     notes = f"""## Descargas
@@ -419,15 +487,16 @@ Las ISO pesan más de 2 GiB, el límite de GitHub Releases: se descargan del ser
 |---|---|---|---|---|---|
 {chr(10).join(rows)}
 
-Sumas de esta versión: [{sums_name}]({sums_url}). Para comprobar la descarga, con la ISO y ese fichero en la misma carpeta:
+Sumas de esta versión: [{sums_name}]({sums_url}) y su firma [{sums_name}.minisig]({sums_url}.minisig). Para comprobar la descarga, con la ISO y esos dos ficheros en la misma carpeta:
 
 ```bash
+minisign -Vm {sums_name} -P {pubkey}
 sha256sum -c {sums_name} --ignore-missing
 ```
 
-La lista de paquetes de cada ISO sale de la propia imagen. Para ver qué cambió respecto a otra versión: `diff <(grep -v '^#' vieja.paquetes.txt) <(grep -v '^#' nueva.paquetes.txt)`.
+La primera orden tiene que decir `Signature and comment signature verified` y `Trusted comment: {SUMS_COMMENT.format(version=version)}`. La clave pública es la de [`churros-release.pubkey`](https://github.com/ChurrOS-GNU-Linux/ChurrOS/blob/main/archiso/airootfs/usr/share/churros/churros-release.pubkey) del repositorio, la misma que firma las actualizaciones: así la firma no depende solo del servidor de descargas.
 
-> **Las sumas no van firmadas.** Detectan una descarga corrupta, pero no prueban que la ISO sea de ChurrOS: quien pudiera cambiar la ISO en el servidor podría cambiar también su suma. La firma independiente está pendiente ([#315](https://github.com/ChurrOS-GNU-Linux/ChurrOS/issues/315)).
+La lista de paquetes de cada ISO sale de la propia imagen. Para ver qué cambió respecto a otra versión: `diff <(grep -v '^#' vieja.paquetes.txt) <(grep -v '^#' nueva.paquetes.txt)`.
 """
     return notes, []
 
@@ -472,6 +541,15 @@ def main():
             sys.exit(1)
         print(notes, end="")
         return
+
+    # Las sumas de las ISO se firman antes de subir nada (#315): sin la clave
+    # privada no se publica ninguna ISO sin firma.
+    secret_key = os.getenv("CHURROS_RELEASE_SECRET_KEY")
+    if not args.ota_only and not args.packages_only and not args.file:
+        if not secret_key or not Path(secret_key).is_file():
+            print("Error: para subir las ISO, CHURROS_RELEASE_SECRET_KEY tiene que apuntar a la clave minisign "
+                  "privada (la misma que firma updates.json; docs/release.md)", file=sys.stderr)
+            sys.exit(1)
 
     if not args.password:
         args.password = getpass.getpass(f"Contraseña de {args.user} en {args.url}: ")
@@ -543,6 +621,17 @@ def main():
                         print("\nError: no se sube ninguna ISO:\n  " + "\n  ".join(problems), file=sys.stderr)
                         sys.exit(1)
                     print(f"✓ {len(files)} ISO comprobadas: nombre, versión, edición y arquitectura cuadran con su contenido")
+                    signed = []
+                    if not args.packages_only:
+                        print("\n==> Firmando las sumas con minisign (pide la contraseña de la clave)...")
+                        try:
+                            signed = signed_sums_files(
+                                Path(tmp), VERSION, "".join(lines),
+                                lambda path: sign_sums(path, VERSION, Path(secret_key)))
+                        except RuntimeError as error:
+                            print(f"\nError: no se sube ninguna ISO: {error}", file=sys.stderr)
+                            sys.exit(1)
+                        print(f"✓ SHA256SUMS-{VERSION} firmado y verificado con {PUBKEY.name}")
                     if not args.packages_only:
                         print("\n==> Subiendo ISOs a /...")
                         for p in files:
@@ -553,7 +642,7 @@ def main():
                     if not args.packages_only:
                         print("\n==> Subiendo sumas de verificación a /...")
                         print("".join(lines), end="")
-                        for sums in iso_sums_files(Path(tmp), VERSION, "".join(lines)):
+                        for sums in signed:
                             upload_tus(args.url, token, sums, "")
 
     print("\n✓ Proceso de subida finalizado con éxito.")

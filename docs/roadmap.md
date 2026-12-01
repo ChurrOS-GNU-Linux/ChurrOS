@@ -112,7 +112,7 @@ Publicar versiones de forma periódica y abrir el proyecto a más gente.
 - [ ] Primera versión estable. Criterios propuestos más arriba; requieren revisión del proceso de release antes de usarse como política oficial.
 - [x] Sitio web: [churroslinux.org](https://www.churroslinux.org/). Falta actualizar sus enlaces al repositorio de la organización ChurrOS-GNU-Linux.
 - [x] Descargas en download.churroslinux.org. GitHub Release v1.4 adjunta `SHA256SUMS`, no las ISO; los adjuntos de ISO comprimida están en v0.1.1 y v0.6 y el bundle OTA en v1.0.
-- [ ] Firma de releases y cobertura de sumas para cada publicación. La ISO 1.5 tiene `SHA256SUMS` publicado (también adjunto en GitHub Release), pero no está firmado ni autentica al servidor de descarga. El manifiesto OTA sí va firmado (minisign, `FAEC06AD6400A2FE`).
+- [ ] Firma de releases y cobertura de sumas para cada publicación. Las sumas de la 1.5.7 y anteriores no están firmadas. Desde la 1.6, `scripts/upload-release.py` firma `SHA256SUMS-<versión>` con la misma clave minisign que el manifiesto OTA (`FAEC06AD6400A2FE`, #315); se marcará cuando la primera release firmada esté publicada y verificada.
 - [ ] Mirrors para las ISO y para el repositorio de paquetes.
 - [x] Guía inicial de uso: probar, instalar, actualizar y recuperar ([user-guide.md](user-guide.md)).
 - [ ] Completar un manual de usuario y crear la wiki oficial. La guía inicial está en [user-guide.md](user-guide.md); la wiki de GitHub solo tiene un esbozo de julio de 2026.
