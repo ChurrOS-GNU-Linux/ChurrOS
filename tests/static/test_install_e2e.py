@@ -95,6 +95,23 @@ class CalamaresLog(unittest.TestCase):
                          "[e2e-calamares] un fallo de Calamares no puede contar como instalación completa")
         self.assertIn("Live image is corrupt", e2e.failure_reason(failed))
 
+    def test_media_reread(self):
+        command = ('2026-12-01 - 00:24:40 [6]:     .. Running QList("/bin/sh", "-c", "cd x && '
+                   '{ sha512sum -c a || { echo \\"Warning: airootfs.sfs checksum mismatch on first read; '
+                   'dropping the page cache and reading it again.\\" >&2; }; }")\n')
+        self.assertFalse(e2e.media_reread(command),
+                         "[e2e-reread] la línea del comando no es el aviso: saldría en cada instalación")
+        reread = command + ("2026-12-01 - 00:24:52 [6]:     .. Finished. Exit code: 0 output:\n"
+                            "Warning: airootfs.sfs checksum mismatch on first read; dropping the page cache "
+                            "and reading it again.\n")
+        self.assertTrue(e2e.media_reread(reread), "[e2e-reread] la salida del comando trae el aviso")
+
+    def test_reread_warning_matches_the_installer(self):
+        conf = (Path(__file__).resolve().parents[2]
+                / "installer/calamares/modules/shellprocess-boot-nocow.conf").read_text()
+        self.assertIn(f'echo \\"{e2e.REREAD_WARNING}', conf,
+                      "[e2e-reread] el aviso que busca la prueba tiene que ser el que escribe boot-nocow")
+
 
 class InstalledSystem(unittest.TestCase):
     """[e2e-installed] Restos del Live en el sistema instalado."""

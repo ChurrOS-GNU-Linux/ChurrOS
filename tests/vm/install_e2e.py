@@ -43,7 +43,10 @@ reiniciar). La contraseña es aleatoria en cada ejecución y no se guarda.
 
 Artefactos (también si falla): live/, instalado/ y actualizado/ (serie,
 línea de QEMU, journal.txt, capturas), calamares.log, particiones.txt,
-actualizacion.txt (salida del actualizador) y report.json. El campo
+actualizacion.txt (salida del actualizador) y report.json. Si la
+comprobación de airootfs.sfs tuvo que leerlo dos veces (#427), facts lleva
+"relectura_airootfs": true, se guarda dmesg-relectura.txt del Live y en
+GitHub Actions sale un aviso en la ejecución; la prueba no falla por ello. El campo
 "resultado" distingue completa, bloqueo-ui, error, timeout, fallo-arranque,
 fallo-actualizacion y fallo-validacion.
 
@@ -58,6 +61,7 @@ import argparse
 import base64
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import secrets
@@ -91,6 +95,10 @@ SUMMARY_SHOWN = "Summary for Partition"
 JOBS_STARTED = "Starting job"
 INSTALL_OK = "Installation finished. No error reported."
 INSTALL_FAILED = "Installation failed"
+# shellprocess@boot-nocow lo escribe cuando la primera suma de airootfs.sfs no
+# coincide y la repite (#427). No es un fallo: la instalación sigue si la
+# segunda lectura es buena, pero la prueba lo anota para buscar la causa.
+REREAD_WARNING = "Warning: airootfs.sfs checksum mismatch on first read"
 
 # Fase 3: el origen fijo de churros-update-utils, servido dentro del invitado.
 OTA_HOST = "download.churroslinux.org"
@@ -167,6 +175,12 @@ def install_outcome(log: str) -> str | None:
     if INSTALL_OK in log:
         return "completa"
     return None
+
+
+def media_reread(log: str) -> bool:
+    """La salida del comando trae el aviso; la línea del comando que lo
+    contiene empieza por la fecha y no cuenta."""
+    return re.search(rf"(?m)^\s*{re.escape(REREAD_WARNING)}", log) is not None
 
 
 def failure_reason(log: str) -> str:
@@ -437,6 +451,14 @@ def install(vm: VM, agent, report: Report, artifacts: Path, password: str, timeo
                      lambda out: "scripts/verify-install" in out, 90)
     (artifacts / "calamares.log").write_text(full + "\n")
     report.check("verify-install se ejecutó", ran)
+    report.facts["relectura_airootfs"] = media_reread(full)
+    if report.facts["relectura_airootfs"]:
+        _, kernel = guest_sh(agent, "dmesg")
+        (artifacts / "dmesg-relectura.txt").write_text(kernel + "\n")
+        note = "la primera suma de airootfs.sfs no coincidió y la segunda sí (#427): ver dmesg-relectura.txt"
+        print(f"  ! {note}", flush=True)
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            print(f"::warning title=Lectura errónea del medio (#427)::{note}", flush=True)
     _, layout = guest_sh(agent, f"lsblk -f /dev/{target}; echo; sfdisk -d /dev/{target}")
     (artifacts / "particiones.txt").write_text(layout + "\n")
 
