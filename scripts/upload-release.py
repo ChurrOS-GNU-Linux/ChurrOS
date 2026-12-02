@@ -126,7 +126,7 @@ def upload_tus(base_url: str, token: str, local_path: Path, remote_dest_path: st
                 failures = 0
             except Exception as err:
                 failures += 1
-                if failures > UPLOAD_RETRIES:
+                if failures >= UPLOAD_RETRIES:
                     raise RuntimeError(f"Error subiendo chunk en offset {offset}: {err}")
                 time.sleep(2 * failures)
                 server_offset = tus_offset(patch_url, token)
