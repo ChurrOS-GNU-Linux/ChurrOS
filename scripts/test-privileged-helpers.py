@@ -374,11 +374,15 @@ cmp -s "$msg" "{self.signed}"
         self.assertIn("falta la clave pública", result.stderr)
         self.assertNotIn("minisign", self.log.read_text())
 
-    @unittest.skipIf(shutil.which("minisign", path="/usr/bin:/bin"), "minisign instalado en el host")
     def test_pubkey_without_minisign_aborts(self):
+        # Sin root no se instala nada: aborta. Con el PATH sin minisign, la
+        # prueba corre también donde el sistema lo tiene (la CI lo instala
+        # para las firmas de las sumas, #315); antes se saltaba ahí.
         self.pubkey.write_text("clave\n")
         (self.tmp / "bin/minisign").unlink()
-        result = self.fetch(self.pubkey)
+        result = update_utils('PUBKEY="$1"; PACMAN="$3"; am_root() { return 1; }; fetch_manifest "$2"',
+                              self.pubkey, self.tmp / "manifest", self.tmp / "no-hay-pacman",
+                              env=self.env_without_minisign())
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("falta minisign", result.stderr)
 
