@@ -1,0 +1,15 @@
+# La prueba de actualización (#429) sirve el updates.json que firmó
+# build-churros-release.sh. Al subir VERSION a 1.6 no hubo que reetiquetarlo
+# y la prueba lo volvía a serializar con json.dumps: otros bytes, la firma
+# dejaba de cuadrar y el cliente de la 1.5.7 lo rechazaba con razón.
+
+[[mutation]]
+name = "install_e2e: el manifiesto firmado se vuelve a serializar antes de servirlo"
+file = "tests/vm/install_e2e.py"
+find = '''    if not restamp:
+        return raw
+    return (json.dumps(manifest, indent=2) + "\n").encode()'''
+replace = '''    return (json.dumps(manifest, indent=2) + "\n").encode()'''
+caught_by = "tests.static.test_install_e2e"
+expect = "[e2e-upgrade] sin reetiquetar, updates.json se sirve tal cual se firmó"
+why = "Con una VERSION nueva la prueba nocturna fallaría siempre con «firma minisign inválida» aunque la publicación fuera correcta."

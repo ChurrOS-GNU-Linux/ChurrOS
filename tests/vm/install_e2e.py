@@ -268,6 +268,18 @@ def restamp_manifest(manifest: dict, version: str, sha256: str) -> dict:
     return new
 
 
+def manifest_to_serve(raw: bytes, manifest: dict, restamp: bool) -> bytes:
+    """Bytes de updates.json que se sirven al cliente.
+
+    Sin reetiquetar se sirve el fichero tal cual lo escribió y firmó
+    build-churros-release.sh: la firma cubre esos bytes, y volver a
+    serializarlo (otro sangrado, otro orden) la invalidaría. Reetiquetado,
+    el manifiesto cambia y la prueba lo vuelve a firmar en el invitado."""
+    if not restamp:
+        return raw
+    return (json.dumps(manifest, indent=2) + "\n").encode()
+
+
 def manifest_files(manifest: dict) -> list[str]:
     """Ficheros que puede pedir el cliente: el general y el de cada edición."""
     names = [manifest["file"], *(entry["file"] for entry in manifest.get("editions", {}).values())]
@@ -560,7 +572,8 @@ httpd.serve_forever()
 def upgrade(agent, report: Report, artifacts: Path, ota: Path, pubkey_sha: str) -> str:
     """Sirve el bundle de `ota` como download.churroslinux.org y lo instala
     con el churros-update-utils del sistema. Devuelve la versión instalada."""
-    manifest = json.loads((ota / "x86_64" / "updates.json").read_text())
+    raw_manifest = (ota / "x86_64" / "updates.json").read_bytes()
+    manifest = json.loads(raw_manifest)
     entry = manifest.get("editions", {}).get("niri", manifest)
     bundle = (ota / "x86_64" / entry["file"]).read_bytes()
     if hashlib.sha256(bundle).hexdigest() != entry["sha256"]:
@@ -592,7 +605,7 @@ sha256sum in/bundle.tar.zst""", timeout=300)
         if code != 0:
             raise Stop("error", f"no se pudo reetiquetar el bundle: {out[-300:]}")
         manifest = restamp_manifest(manifest, version, out.split()[0])
-    push_file(agent, (json.dumps(manifest, indent=2) + "\n").encode(), f"{www}/updates.json")
+    push_file(agent, manifest_to_serve(raw_manifest, manifest, restamp), f"{www}/updates.json")
     copies = " ".join(f"{www}/{name}" for name in manifest_files(manifest))
     sign = (f"minisign -S -s {OTA_DIR}/in/e2e.key -m {www}/updates.json -x {www}/updates.json.minisig "
             f"-t 'ChurrOS e2e v{version}' >/dev/null" if restamp else "true")

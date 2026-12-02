@@ -222,6 +222,18 @@ class Upgrade(unittest.TestCase):
         with self.assertRaises(ValueError):
             e2e.restamp_manifest(mixed, "1.5.7.1", "b" * 64)
 
+    def test_signed_manifest_is_served_byte_for_byte(self):
+        # El heredoc de build-churros-release.sh (con "arch" sangrado de más)
+        # no sale igual de json.dumps: su firma minisign cubre estos bytes.
+        raw = ('{\n  "version": "1.6",\n    "arch": "x86_64",\n'
+               '  "file": "churros-utils-1.6-x86_64.tar.zst",\n  "sha256": "' + "a" * 64 + '"\n}\n').encode()
+        self.assertNotEqual((json.dumps(json.loads(raw), indent=2) + "\n").encode(), raw)
+        self.assertEqual(e2e.manifest_to_serve(raw, json.loads(raw), restamp=False), raw,
+                         "[e2e-upgrade] sin reetiquetar, updates.json se sirve tal cual se firmó")
+        restamped = e2e.restamp_manifest(MANIFEST, "1.5.7.1", "b" * 64)
+        served = e2e.manifest_to_serve(b"{}", restamped, restamp=True)
+        self.assertEqual(json.loads(served), restamped, "[e2e-upgrade] reetiquetado se sirve el manifiesto nuevo")
+
     def test_update_problems(self):
         ok = ("Comprobando utilidades de ChurrOS\nFirma del manifiesto verificada.\n"
               "Utilidades de ChurrOS actualizadas a v1.5.7.1.\n")
