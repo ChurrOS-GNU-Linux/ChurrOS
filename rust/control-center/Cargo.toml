@@ -1,6 +1,6 @@
 [package]
 name = "churros-control-center"
-version = "1.5.7"
+version = "1.6.0"
 edition = "2024"
 license.workspace = true
 
