@@ -21,6 +21,7 @@ from pathlib import Path
 
 DEFAULT_URL = "https://download.churroslinux.org/upload"
 DEFAULT_USER = "Hoyuse"
+UPLOAD_RETRIES = 5  # fallos seguidos del mismo trozo antes de rendirse
 DEFAULT_CHUNK_SIZE = 10 * 1024 * 1024  # 10 MB chunks (matches Cloudflare-safe limits)
 # Versión de la distro (VERSION): nombres de los bundles OTA y User-Agent.
 VERSION = (Path(__file__).resolve().parent.parent / "VERSION").read_text(encoding="utf-8").strip()
@@ -42,6 +43,21 @@ def login(base_url: str, username: str, password: str) -> str:
     )
     with urllib.request.urlopen(req) as resp:
         return resp.read().decode("utf-8").strip('"')
+
+
+def tus_offset(patch_url: str, token: str) -> int | None:
+    """Bytes que el servidor ya tiene de una subida TUS (HEAD), o None."""
+    req = urllib.request.Request(
+        patch_url,
+        method="HEAD",
+        headers={"X-Auth": token, "Tus-Resumable": "1.0.0", "User-Agent": USER_AGENT},
+    )
+    try:
+        with urllib.request.urlopen(req) as resp:
+            value = resp.headers.get("Upload-Offset")
+            return int(value) if value is not None else None
+    except (urllib.error.URLError, OSError, ValueError):
+        return None
 
 
 def upload_tus(base_url: str, token: str, local_path: Path, remote_dest_path: str, chunk_size: int = DEFAULT_CHUNK_SIZE):
@@ -77,44 +93,49 @@ def upload_tus(base_url: str, token: str, local_path: Path, remote_dest_path: st
 
     patch_url = location if location.startswith("http") else urllib.parse.urljoin(base_url, location)
 
-    # 2. Subir chunks secuenciales con PATCH
+    # 2. Subir chunks secuenciales con PATCH. Si un PATCH falla, el servidor
+    # puede haber guardado el trozo igual (se cortó la respuesta, no el
+    # envío): reintentar con el offset local daría 409 Conflict. TUS dice
+    # dónde va con HEAD; se sigue desde ahí releyendo el fichero.
     offset = 0
+    failures = 0
     start_time = time.time()
     with open(local_path, "rb") as f:
         while offset < file_size:
+            f.seek(offset)
             chunk = f.read(chunk_size)
             if not chunk:
                 break
-            chunk_len = len(chunk)
-
-            retries = 3
-            while retries > 0:
-                try:
-                    patch_req = urllib.request.Request(
-                        patch_url,
-                        data=chunk,
-                        method="PATCH",
-                        headers={
-                            "X-Auth": token,
-                            "Tus-Resumable": "1.0.0",
-                            "Upload-Offset": str(offset),
-                            "Content-Type": "application/offset+octet-stream",
-                            "Content-Length": str(chunk_len),
-                            "User-Agent": USER_AGENT,
-                        },
-                    )
-                    with urllib.request.urlopen(patch_req) as patch_resp:
-                        new_offset_hdr = patch_resp.headers.get("Upload-Offset")
-                        if new_offset_hdr:
-                            offset = int(new_offset_hdr)
-                        else:
-                            offset += chunk_len
-                    break
-                except Exception as err:
-                    retries -= 1
-                    if retries == 0:
-                        raise RuntimeError(f"Error subiendo chunk en offset {offset}: {err}")
-                    time.sleep(2)
+            try:
+                patch_req = urllib.request.Request(
+                    patch_url,
+                    data=chunk,
+                    method="PATCH",
+                    headers={
+                        "X-Auth": token,
+                        "Tus-Resumable": "1.0.0",
+                        "Upload-Offset": str(offset),
+                        "Content-Type": "application/offset+octet-stream",
+                        "Content-Length": str(len(chunk)),
+                        "User-Agent": USER_AGENT,
+                    },
+                )
+                with urllib.request.urlopen(patch_req) as patch_resp:
+                    new_offset_hdr = patch_resp.headers.get("Upload-Offset")
+                    offset = int(new_offset_hdr) if new_offset_hdr else offset + len(chunk)
+                failures = 0
+            except Exception as err:
+                failures += 1
+                if failures > UPLOAD_RETRIES:
+                    raise RuntimeError(f"Error subiendo chunk en offset {offset}: {err}")
+                time.sleep(2 * failures)
+                server_offset = tus_offset(patch_url, token)
+                if server_offset is not None:
+                    if not 0 <= server_offset <= file_size:
+                        raise RuntimeError(f"El servidor dice que va por el byte {server_offset} "
+                                           f"de un fichero de {file_size}")
+                    offset = server_offset
+                continue
 
             percent = (offset / file_size) * 100
             elapsed = time.time() - start_time

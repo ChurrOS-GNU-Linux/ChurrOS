@@ -287,6 +287,69 @@ class ReleaseNotes(unittest.TestCase):
             upload.urllib.request.urlopen, upload.time.sleep = original_urlopen, original_sleep
 
 
+class ResumableUpload(unittest.TestCase):
+    """[tus-reanuda] Un trozo que el servidor guardó pero cuya respuesta se
+    perdió no rompe la subida: se pregunta el offset y se sigue desde ahí."""
+
+    def setUp(self):
+        self.upload = load_upload_release()
+
+    def fake_tus(self, lose_response_at):
+        upload, state = self.upload, {"data": bytearray(), "lost": False, "heads": 0}
+
+        class Response:
+            def __init__(self, headers): self.headers = headers
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+
+        def urlopen(request):
+            method = request.get_method()
+            if method == "POST":
+                return Response({"Location": "https://x/api/tus/subida"})
+            if method == "HEAD":
+                state["heads"] += 1
+                return Response({"Upload-Offset": str(len(state["data"]))})
+            offset = int(request.headers["Upload-offset"])
+            if offset != len(state["data"]):
+                raise upload.urllib.error.HTTPError(request.full_url, 409, "Conflict", {}, None)
+            state["data"] += request.data
+            if offset == lose_response_at and not state["lost"]:
+                state["lost"] = True
+                raise TimeoutError("se cortó la respuesta, no el envío")
+            return Response({"Upload-Offset": str(len(state["data"]))})
+        return urlopen, state
+
+    def run_upload(self, content, lose_response_at):
+        urlopen, state = self.fake_tus(lose_response_at)
+        upload = self.upload
+        original = upload.urllib.request.urlopen, upload.time.sleep
+        upload.urllib.request.urlopen, upload.time.sleep = urlopen, lambda s: None
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                iso = Path(tmp) / "ChurrOS-1.6-niri-x86_64.iso"
+                iso.write_bytes(content)
+                try:
+                    upload.upload_tus("https://x", "token", iso, "", chunk_size=4)
+                except RuntimeError as error:
+                    self.fail(f"[tus-reanuda] la subida se rinde tras perder una respuesta: {error}")
+        finally:
+            upload.urllib.request.urlopen, upload.time.sleep = original
+        return state
+
+    def test_a_chunk_stored_without_answer_is_not_sent_again(self):
+        content = bytes(range(30))
+        state = self.run_upload(content, lose_response_at=12)
+        self.assertTrue(state["lost"])
+        self.assertEqual(bytes(state["data"]), content,
+                         "[tus-reanuda] tras perder una respuesta, el servidor tiene el fichero exacto")
+        self.assertGreaterEqual(state["heads"], 1, "[tus-reanuda] pregunta al servidor por dónde va")
+
+    def test_the_last_chunk_can_lose_its_answer(self):
+        content = bytes(range(30))
+        state = self.run_upload(content, lose_response_at=28)
+        self.assertEqual(bytes(state["data"]), content)
+
+
 class PackageInventory(unittest.TestCase):
     """#339: inventario de paquetes sacado de la ISO final, ligado a ella."""
 

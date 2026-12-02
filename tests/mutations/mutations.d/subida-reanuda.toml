@@ -1,0 +1,12 @@
+# Al subir la ISO 1.6, un PATCH llegó al servidor pero su respuesta se
+# perdió; el reintento usó el offset local y FileBrowser contestó 409
+# Conflict a mitad de los 2,7 GB. El reintento pregunta el offset (HEAD).
+
+[[mutation]]
+name = "upload-release: el reintento ignora el offset que dice el servidor"
+file = "scripts/upload-release.py"
+find = "                    offset = server_offset\n"
+replace = "                    pass\n"
+caught_by = "tests.static.test_upload_release"
+expect = "[tus-reanuda]"
+why = "Cada corte de una respuesta deja la subida de la ISO en 409 y hay que empezar de cero."
