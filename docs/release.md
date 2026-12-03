@@ -13,8 +13,8 @@ Cómo se publica una versión de ChurrOS y por dónde se distribuye. El proceso 
   - `README.md`: la tabla de ediciones, la sección de descarga y la línea final con la versión del proyecto.
 
   `etc/skel/.config/` y el branding de Calamares son rutas protegidas en `AGENTS.md`: en un release solo se cambia el número de versión. Antes del commit, `git grep -n '<versión anterior>'` muestra lo que falte (revisa los falsos positivos).
-- Tags existentes: `v0.1.1`, `v0.4.0`, `v0.6`, `v1.0` (ligero, sin anotar), `v1.3`, `v1.4`, `v1.5` y de `v1.5.1` a `v1.5.7`. Las versiones 0.7, 1.1 y 1.2 se publicaron sin tag. Los tags `v1.5.5`, `v1.5.6` y `v1.5.7` se crearon el 28 de noviembre de 2026, después de publicar esas versiones, sobre el merge de su PR de release.
-- Releases GitHub de la distro: `v0.1.1`, `v0.4.0`, `v0.6`, `v1.0`, `v1.4`, `v1.5` y `v1.5.7` (la última, del 28 de noviembre de 2026). De la 1.5.1 a la 1.5.6 no hay release GitHub. La `v1.5.7` adjunta `SHA256SUMS-1.5.7` y sus notas enlazan las ISO, sus listas de paquetes y las sumas del servidor (paso 8); la `v1.5` adjunta `SHA256SUMS-1.5` y la `v1.4`, `SHA256SUMS`. Ninguna adjunta las ISO.
+- Tags existentes: `v0.1.1`, `v0.4.0`, `v0.6`, `v1.0` (ligero, sin anotar), `v1.3`, `v1.4`, `v1.5`, de `v1.5.1` a `v1.5.7` y `v1.6` (anotado, sobre el merge de su PR de release, el 2 de diciembre de 2026). Las versiones 0.7, 1.1 y 1.2 se publicaron sin tag. Los tags `v1.5.5`, `v1.5.6` y `v1.5.7` se crearon el 28 de noviembre de 2026, después de publicar esas versiones, sobre el merge de su PR de release.
+- Releases GitHub de la distro: `v0.1.1`, `v0.4.0`, `v0.6`, `v1.0`, `v1.4`, `v1.5`, `v1.5.7` y `v1.6` (la última, del 2 de diciembre de 2026). De la 1.5.1 a la 1.5.6 no hay release GitHub. La `v1.6` adjunta `SHA256SUMS-1.6` y su firma `SHA256SUMS-1.6.minisig`. La `v1.5.7` adjunta `SHA256SUMS-1.5.7` y sus notas enlazan las ISO, sus listas de paquetes y las sumas del servidor (paso 8); la `v1.5` adjunta `SHA256SUMS-1.5` y la `v1.4`, `SHA256SUMS`. Ninguna adjunta las ISO.
 
 ## Checklist
 
@@ -205,11 +205,11 @@ Canales actuales:
 
 | Canal | Contenido | Versiones |
 |-------|-----------|-----------|
-| [download.churroslinux.org](https://download.churroslinux.org/) | ISO y bundles OTA (`/churros/`) | ISO Niri y XFCE (x86_64) de la 1.5, la 1.5.5 y la 1.5.7 (la 1.5.6 solo salió como actualización, sin ISO), cada una con su `SHA256SUMS-<versión>`; listas de paquetes desde la 1.5.7; bundles OTA 1.5.7 firmados en `/churros/x86_64/` y copia en `/churros/` para la 1.4 |
+| [download.churroslinux.org](https://download.churroslinux.org/) | ISO y bundles OTA (`/churros/`) | ISO Niri y XFCE (x86_64) de la 1.5, la 1.5.5, la 1.5.7 y la 1.6 (la 1.5.6 solo salió como actualización, sin ISO), cada una con su `SHA256SUMS-<versión>` (firmado desde la 1.6); listas de paquetes desde la 1.5.7 y procedencias desde la 1.6; bundles OTA 1.6 firmados en `/churros/x86_64/` y copia en `/churros/` para la 1.4 |
 | [SourceForge](https://sourceforge.net/projects/churr-os/files/) | ISO | v0.6, v0.7 y v1.0 |
 | Internet Archive | ISO, un item por versión | v0.6, v0.7 y v1.0 |
 | BitTorrent | `.torrent` en download.churroslinux.org, con web seeds en Internet Archive y SourceForge | v0.6, v0.7 y v1.0 |
-| [GitHub Releases](https://github.com/ChurrOS-GNU-Linux/ChurrOS/releases) | v1.5.7 y v1.5 incluyen su `SHA256SUMS-<versión>` sin ISO (v1.4, `SHA256SUMS`); ISO 7z solo en v0.1.1 y v0.6; bundle OTA en v1.0 | última release de distro: v1.5.7 |
+| [GitHub Releases](https://github.com/ChurrOS-GNU-Linux/ChurrOS/releases) | v1.6, v1.5.7 y v1.5 incluyen su `SHA256SUMS-<versión>` sin ISO (v1.6, también su firma) (v1.4, `SHA256SUMS`); ISO 7z solo en v0.1.1 y v0.6; bundle OTA en v1.0 | última release de distro: v1.6 |
 
 Problemas:
 

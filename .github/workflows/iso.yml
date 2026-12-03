@@ -6,7 +6,7 @@ name: ISO x86_64
 # Live (tests/vm/boot_smoke.py: systemd sin unidades fallidas, sesión gráfica
 # de churros, procesos del escritorio, ventana de bienvenida, captura). En
 # niri, además, instala con Calamares y arranca el disco (tests/vm/install_e2e.py),
-# y actualiza una 1.5.7 instalada con el bundle del commit (./churros test --upgrade).
+# y actualiza una 1.6 instalada con el bundle del commit (./churros test --upgrade).
 #
 # Es la única capa que ve el producto final: las pruebas de ci.yml modelan el
 # sistema a partir del repo, pero un paquete renombrado en Arch, un permiso
@@ -82,7 +82,7 @@ jobs:
     needs: matrix
     runs-on: ubuntu-latest
     # 150: la instalación completa de niri (install_e2e.py) suma unos 15-25 min
-    # y la actualización desde la 1.5.7 (--upgrade), otros 20-30.
+    # y la actualización desde la 1.6 (--upgrade), otros 20-30.
     timeout-minutes: 150
     strategy:
       fail-fast: false
@@ -147,7 +147,7 @@ jobs:
         timeout-minutes: 40
         run: python3 tests/vm/install_e2e.py out/*.iso --artifacts out/reports/install-uefi
 
-      # Actualización (#429): instala la 1.5.7 publicada (suma de su release de
+      # Actualización (#429): instala la 1.6 publicada (suma de su release de
       # GitHub) y la actualiza con el bundle de este commit, firmado con una
       # clave desechable y servido dentro de la VM como download.churroslinux.org;
       # después arranca otra vez e inicia sesión. La ISO anterior va en la caché
@@ -157,9 +157,9 @@ jobs:
         uses: actions/cache@v6
         with:
           path: out/anteriores
-          key: churros-iso-anterior-1.5.7-niri-x86_64
+          key: churros-iso-anterior-1.6-niri-x86_64
 
-      - name: Update an installed 1.5.7 with this bundle in QEMU (UEFI)
+      - name: Update an installed 1.6 with this bundle in QEMU (UEFI)
         if: ${{ !cancelled() && steps.build.outcome == 'success' && matrix.edition == 'niri' }}
         timeout-minutes: 50
         run: ./churros test --upgrade --artifacts out/reports/upgrade-uefi
