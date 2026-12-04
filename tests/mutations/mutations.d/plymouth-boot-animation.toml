@@ -1,0 +1,17 @@
+[[mutation]]
+name = "plymouth: el initramfs deja de cargar el tema animado"
+file = "archiso/airootfs/etc/mkinitcpio.conf.d/archiso.conf"
+find = "HOOKS=(base udev plymouth microcode"
+replace = "HOOKS=(base udev microcode"
+caught_by = "tests.static.test_plymouth_boot_integration.PlymouthBootIntegration.test_initramfs_and_every_live_boot_path_enable_plymouth"
+expect = "[plymouth-initramfs]"
+why = "Sin el hook, el tema y el script no se copian al initramfs y la animación nunca aparece durante el arranque."
+
+[[mutation]]
+name = "plymouth: el instalador deja los servicios del splash enmascarados"
+file = "installer/calamares/modules/shellprocess-fixboot.conf"
+find = "rm -f /etc/systemd/system/plymouth-start.service /etc/systemd/system/plymouth-quit.service /etc/systemd/system/plymouth-quit-wait.service"
+replace = ""
+caught_by = "tests.static.test_plymouth_boot_integration.PlymouthBootIntegration.test_installed_initramfs_gets_hook_and_live_masks_are_removed_on_install"
+expect = "[plymouth-installed-unmask]"
+why = "El instalador copia el rootfs live, incluidos sus masks de Plymouth; sin quitarlos, el sistema instalado no puede iniciar/cerrar correctamente el splash."
