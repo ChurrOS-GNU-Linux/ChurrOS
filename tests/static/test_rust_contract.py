@@ -1406,3 +1406,26 @@ class IgnoredTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SnapshotActionsTest(unittest.TestCase):
+    def test_snapshot_actions_confirm_destructive_delete_and_report_failures(self):
+        source = ROOT / "rust/preferences/src/pages/update.rs"
+        code, strings = lex_rust(testlib.read_text(source))
+
+        self.assertIn("gtk::AlertDialog::builder()", code,
+                      "[snapshot-delete-confirmation]")
+        self.assertIn("UpdateService::delete_snapshot(&s)", code,
+                      "[snapshot-delete-result]")
+        self.assertIn("UpdateService::create_snapshot()", code,
+                      "[snapshot-create-result]")
+        for text in (
+            "No podrás restaurar el sistema a este punto.",
+            "Cancelar",
+            "Eliminar",
+            "Snapshot eliminado.",
+            "No se pudo eliminar el snapshot.",
+            "Snapshot creado correctamente.",
+            "No se pudo crear el snapshot.",
+        ):
+            self.assertIn(text, strings, f"[snapshot-user-feedback] falta: {text}")

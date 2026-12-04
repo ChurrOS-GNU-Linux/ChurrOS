@@ -138,29 +138,54 @@ pub fn build(navigator: gtk::Stack) -> Page {
     let mut rb_group = Group::new("Rollback (snapshots btrfs)");
 
     let snap_box: Rc<gtk::Box> = Rc::new(gtk::Box::new(gtk::Orientation::Vertical, 0));
+    let snapshot_status = Rc::new(gtk::Label::new(None));
+    snapshot_status.set_xalign(0.0);
+    snapshot_status.set_wrap(true);
+    snapshot_status.add_css_class("row-subtitle");
+    snapshot_status.set_margin_top(8);
+    snapshot_status.set_margin_bottom(8);
+    snapshot_status.set_margin_start(14);
+    snapshot_status.set_margin_end(14);
+    snapshot_status.set_visible(false);
+
     let create_btn = {
         let b = Rc::clone(&snap_box);
+        let status = Rc::clone(&snapshot_status);
         Row::new(
             "Crear snapshot ahora",
             Some("Crea una copia btrfs del sistema antes de cambios importantes"),
             Some("system.svg"),
             None,
             None,
-            Some(Box::new(move |_| {
+            Some(Box::new(move |button| {
+                button.set_sensitive(false);
+                status.set_text("Creando snapshot…");
+                status.set_visible(true);
                 let b = Rc::clone(&b);
-                let (tx, rx) = std::sync::mpsc::channel::<()>();
+                let status = Rc::clone(&status);
+                let button = button.clone();
+                let (tx, rx) = std::sync::mpsc::channel::<bool>();
                 std::thread::spawn(move || {
-                    let _ = UpdateService::create_snapshot();
-                    let _ = tx.send(());
+                    let _ = tx.send(UpdateService::create_snapshot());
                 });
                 glib::timeout_add_local(std::time::Duration::from_millis(150), move || {
                     match rx.try_recv() {
-                        Ok(()) => {
-                            refresh_snapshots(Rc::clone(&b));
+                        Ok(created) => {
+                            status.set_text(if created {
+                                "Snapshot creado correctamente."
+                            } else {
+                                "No se pudo crear el snapshot. Comprueba la contraseña de administrador y el espacio disponible."
+                            });
+                            button.set_sensitive(true);
+                            refresh_snapshots(Rc::clone(&b), Rc::clone(&status));
                             glib::ControlFlow::Break
                         }
                         Err(TryRecvError::Empty) => glib::ControlFlow::Continue,
-                        Err(TryRecvError::Disconnected) => glib::ControlFlow::Break,
+                        Err(TryRecvError::Disconnected) => {
+                            status.set_text("No se pudo completar la creación del snapshot.");
+                            button.set_sensitive(true);
+                            glib::ControlFlow::Break
+                        }
                     }
                 });
             })),
@@ -186,11 +211,13 @@ pub fn build(navigator: gtk::Stack) -> Page {
     );
     rb_group.add(&restore_info);
 
+    rb_group.add(snapshot_status.as_ref().upcast_ref::<gtk::Widget>());
     rb_group.add(snap_box.as_ref().upcast_ref::<gtk::Widget>());
     page.add(rb_group.widget());
 
     let snap_box_rc = Rc::clone(&snap_box);
-    glib::idle_add_local_once(move || refresh_snapshots(snap_box_rc));
+    let snapshot_status_rc = Rc::clone(&snapshot_status);
+    glib::idle_add_local_once(move || refresh_snapshots(snap_box_rc, snapshot_status_rc));
 
     // ---------- Limpieza y almacenamiento ----------
     page.add(build_cleanup_group().widget());
@@ -608,7 +635,7 @@ fn append_log(log_view: &Rc<RefCell<Option<gtk::TextView>>>, text: &str) {
 
 // ------------------------------------------------------------ rollback UI
 
-fn refresh_snapshots(snap_box: Rc<gtk::Box>) {
+fn refresh_snapshots(snap_box: Rc<gtk::Box>, status: Rc<gtk::Label>) {
     let (tx, rx) = std::sync::mpsc::channel::<(SnapshotList, Option<(u64, u64)>)>();
     std::thread::spawn(move || {
         let list = UpdateService::list_snapshots();
@@ -651,7 +678,11 @@ fn refresh_snapshots(snap_box: Rc<gtk::Box>) {
                         );
                         snap_box.append(summary.widget());
                         for snap in &list {
-                            let row = build_snapshot_row(snap, Rc::clone(&snap_box));
+                            let row = build_snapshot_row(
+                                snap,
+                                Rc::clone(&snap_box),
+                                Rc::clone(&status),
+                            );
                             snap_box.append(row.widget());
                         }
                     }
@@ -664,7 +695,11 @@ fn refresh_snapshots(snap_box: Rc<gtk::Box>) {
     });
 }
 
-fn build_snapshot_row(snap: &Snapshot, snap_box: Rc<gtk::Box>) -> Row {
+fn build_snapshot_row(
+    snap: &Snapshot,
+    snap_box: Rc<gtk::Box>,
+    status: Rc<gtk::Label>,
+) -> Row {
     let delete = gtk::Button::with_label("Eliminar");
     delete.add_css_class("flat");
     delete.add_css_class("destructive-action");
@@ -672,23 +707,57 @@ fn build_snapshot_row(snap: &Snapshot, snap_box: Rc<gtk::Box>) -> Row {
 
     let stamp = snap.stamp.clone();
     let b = Rc::clone(&snap_box);
-    delete.connect_clicked(move |_| {
+    delete.connect_clicked(move |button| {
+        let confirm = gtk::AlertDialog::builder()
+            .message(&format!(
+                "Se eliminará el snapshot {stamp}. No podrás restaurar el sistema a este punto. ¿Continuar?"
+            ))
+            .modal(true)
+            .buttons(["Cancelar", "Eliminar"])
+            .build();
+        let window = button.root().and_downcast::<gtk::Window>();
+        let button = button.clone();
         let b = Rc::clone(&b);
+        let status = Rc::clone(&status);
         let s = stamp.clone();
-        let (tx, rx) = std::sync::mpsc::channel::<()>();
-        std::thread::spawn(move || {
-            let _ = UpdateService::delete_snapshot(&s);
-            let _ = tx.send(());
-        });
-        glib::timeout_add_local(std::time::Duration::from_millis(150), move || {
-            match rx.try_recv() {
-                Ok(()) => {
-                    refresh_snapshots(Rc::clone(&b));
-                    glib::ControlFlow::Break
-                }
-                Err(TryRecvError::Empty) => glib::ControlFlow::Continue,
-                Err(TryRecvError::Disconnected) => glib::ControlFlow::Break,
+        confirm.choose(window.as_ref(), None::<&gio::Cancellable>, move |result| {
+            let Ok(response) = result else {
+                return;
+            };
+            if response != 1 {
+                return;
             }
+
+            status.set_text("Eliminando snapshot…");
+            status.set_visible(true);
+            button.set_sensitive(false);
+            let b = Rc::clone(&b);
+            let status = Rc::clone(&status);
+            let button = button.clone();
+            let (tx, rx) = std::sync::mpsc::channel::<bool>();
+            std::thread::spawn(move || {
+                let _ = tx.send(UpdateService::delete_snapshot(&s));
+            });
+            glib::timeout_add_local(std::time::Duration::from_millis(150), move || {
+                match rx.try_recv() {
+                    Ok(deleted) => {
+                        status.set_text(if deleted {
+                            "Snapshot eliminado."
+                        } else {
+                            "No se pudo eliminar el snapshot. Comprueba la contraseña de administrador e inténtalo de nuevo."
+                        });
+                        button.set_sensitive(true);
+                        refresh_snapshots(Rc::clone(&b), Rc::clone(&status));
+                        glib::ControlFlow::Break
+                    }
+                    Err(TryRecvError::Empty) => glib::ControlFlow::Continue,
+                    Err(TryRecvError::Disconnected) => {
+                        status.set_text("No se pudo completar la eliminación del snapshot.");
+                        button.set_sensitive(true);
+                        glib::ControlFlow::Break
+                    }
+                }
+            });
         });
     });
 
