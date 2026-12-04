@@ -1398,10 +1398,22 @@ class SnapshotActionsTest(unittest.TestCase):
 
         self.assertIn("gtk::AlertDialog::builder()", code,
                       "[snapshot-delete-confirmation]")
+        delete_start = code.index("fn build_snapshot_row")
+        delete_code = code[delete_start:code.index("let subtitle", delete_start)]
+        confirmation_guard = delete_code.find("if response != 1 || busy.get()")
+        delete_call = delete_code.find("UpdateService::delete_snapshot(&s)")
+        result_arm = delete_code.find("Ok(deleted) =>")
+        result_branch = delete_code.find("if deleted {")
+        self.assertTrue(
+            0 <= confirmation_guard < delete_call < result_arm < result_branch,
+            "[snapshot-delete-flow] la operación debe estar confirmada y manejar su resultado",
+        )
         self.assertIn("UpdateService::delete_snapshot(&s)", code,
                       "[snapshot-delete-result]")
         self.assertIn("UpdateService::create_snapshot()", code,
                       "[snapshot-create-result]")
+        self.assertIn("let snapshot_busy = Rc::new(Cell::new(false));", code,
+                      "[snapshot-operations-serialized]")
         self.assertTrue(
             any("No podrás restaurar el sistema a este punto." in text for text in strings),
             "[snapshot-delete-warning]",
