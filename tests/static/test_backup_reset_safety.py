@@ -69,11 +69,16 @@ class ResetKeepsUserData(unittest.TestCase):
         self.assertEqual(len(reset), 2, "reset_to_defaults tiene que existir")
         body = reset[1].split("\n    fn ", 1)[0]
         self.assertIn(
-            "Self::restore_dotfiles()?",
+            "Self::reset_to_defaults_files()?",
             body,
             "[backup:reset-propagates] reset_to_defaults tiene que propagar el error "
-            "de restore_dotfiles (`?`), no ignorarlo.",
+            "de la fase de archivos antes de aplicar cambios a la sesión.",
         )
+        files = code.split("pub fn reset_to_defaults_files", 1)
+        self.assertEqual(len(files), 2, "reset_to_defaults_files tiene que existir")
+        files_body = files[1].split("pub fn apply_reset_runtime", 1)[0]
+        self.assertIn("Self::restore_dotfiles()?", files_body,
+                      "[backup:reset-files-propagates] la fase de archivos no puede ignorar el fallo de restauración.")
 
     def test_noctalia_restore_propagates_errors(self) -> None:
         code = without_comments(source(BACKUP))

@@ -256,14 +256,8 @@ impl BackupService {
         Ok(true)
     }
 
-    /// Restablece settings.json y los dotfiles desde /usr/share/churros/defaults.
-    ///
-    /// Devuelve error si la restauración de los dotfiles falla: la UI no
-    /// puede decir "restablecido" cuando el contenido del usuario sigue a
-    /// medias. Cada dotfile se restaura con replace_dir, que copia a un
-    /// temporal y solo entonces sustituye, así que un fallo deja el
-    /// directorio del usuario como estaba.
-    pub fn reset_to_defaults() -> Result<bool, String> {
+    /// Restablece archivos y settings. Puede ejecutarse en un worker: no toca GTK.
+    pub fn reset_to_defaults_files() -> Result<(), String> {
         let defaults_dir = PathBuf::from(DEFAULTS_DIR);
         if !defaults_dir.is_dir() {
             return Err(format!("Defaults no encontrados: {DEFAULTS_DIR}"));
@@ -271,6 +265,12 @@ impl BackupService {
 
         Self::restore_settings();
         Self::restore_dotfiles()?;
+        Ok(())
+    }
+
+    /// Aplica a la sesión los cambios del restablecimiento. Debe llamarse
+    /// desde el hilo principal de GTK.
+    pub fn apply_reset_runtime() {
         // El config restaurado ya dice oscuro, así que ThemeService::set
         // no haría nada y GTK / `[theme].mode` se quedarían en claro.
         // apply() recorre el mismo camino que el interruptor de Apariencia.
@@ -281,6 +281,12 @@ impl BackupService {
         crate::services::accent::AccentService::set(
             &crate::services::accent::AccentService::current(),
         );
+    }
+
+    /// Entrada síncrona conservada para consumidores existentes.
+    pub fn reset_to_defaults() -> Result<bool, String> {
+        Self::reset_to_defaults_files()?;
+        Self::apply_reset_runtime();
         Ok(true)
     }
 
