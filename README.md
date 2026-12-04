@@ -49,8 +49,8 @@ Este repositorio contiene el perfil de la ISO, el overlay del sistema Live, la c
 
 | Edición | Arquitectura | Escritorio | Estado |
 |---|---|---|---|
-| Niri (por defecto) | x86_64 | Niri + Noctalia | ISO publicada (1.5) |
-| XFCE | x86_64 | XFCE | ISO publicada (1.5) |
+| Niri (por defecto) | x86_64 | Niri + Noctalia | ISO publicada (1.6) |
+| XFCE | x86_64 | XFCE | ISO publicada (1.6) |
 | Servidor | x86_64 | Ninguno en el sistema instalado | Se construye y prueba en nightly; no hay ISO publicada |
 | Niri | aarch64 (UEFI) | Niri + Noctalia | CI diaria construye y audita; no publica ISO estable |
 | Raspberry Pi Lite (`pi`) | aarch64 | labwc + Waybar | Experimental: sin build nightly ni ISO publicada |
@@ -99,13 +99,16 @@ Es la más ligera de las ediciones x86_64. Habilita `sshd`, `chronyd`, NetworkMa
 
 ## Descarga
 
-Las ISO publicadas se descargan de [download.churroslinux.org](https://download.churroslinux.org/). La última versión publicada es la **1.5** (9 de noviembre de 2026), para x86_64 en ediciones Niri y XFCE. El [directorio de descargas](https://download.churroslinux.org/) lista ambas ISO y `SHA256SUMS`. La [GitHub Release v1.5](https://github.com/ChurrOS-GNU-Linux/ChurrOS/releases/tag/v1.5) también adjunta el manifiesto, pero no las ISO. Las versiones 0.6, 0.7 y 1.0 también están en [SourceForge](https://sourceforge.net/projects/churr-os/files/).
+Las ISO publicadas se descargan de [download.churroslinux.org](https://download.churroslinux.org/). La última versión publicada es la **1.6** (2 de diciembre de 2026), para x86_64 en ediciones Niri y XFCE. El [directorio de descargas](https://download.churroslinux.org/) lista ambas ISO y `SHA256SUMS-1.6` con su firma. La [GitHub Release v1.6](https://github.com/ChurrOS-GNU-Linux/ChurrOS/releases/tag/v1.6) enlaza las ISO y adjunta las sumas y su firma, pero no las ISO, que no caben. Las versiones 0.6, 0.7 y 1.0 también están en [SourceForge](https://sourceforge.net/projects/churr-os/files/).
 
-El servidor publica SHA-256 para ambas ISO 1.5 en [`SHA256SUMS`](https://download.churroslinux.org/SHA256SUMS), y GitHub adjunta el mismo manifiesto a la [release v1.5](https://github.com/ChurrOS-GNU-Linux/ChurrOS/releases/tag/v1.5). Las sumas no están firmadas: sirven para detectar corrupción, no para autenticar el origen. Puedes comprobar los archivos así:
+El servidor publica SHA-256 para ambas ISO 1.6 en [`SHA256SUMS-1.6`](https://download.churroslinux.org/SHA256SUMS-1.6), firmado con minisign en [`SHA256SUMS-1.6.minisig`](https://download.churroslinux.org/SHA256SUMS-1.6.minisig) con la misma clave que las actualizaciones ([`churros-release.pubkey`](archiso/airootfs/usr/share/churros/churros-release.pubkey)). Con la ISO y esos dos ficheros en la misma carpeta:
 
 ```bash
-sha256sum -c SHA256SUMS
+minisign -Vm SHA256SUMS-1.6 -P RWT+ogBkrQbs+jBYJykpZ2DuSFgh9nSHdS6KmnUU+wFQUQsotjpGfzYH
+sha256sum -c SHA256SUMS-1.6 --ignore-missing
 ```
+
+La primera orden tiene que decir `Trusted comment: ChurrOS ISO SHA256SUMS v1.6`, y la segunda tiene que nombrar tu ISO con `OK` (o «La suma coincide»): con `--ignore-missing`, un fichero con otro nombre no se comprueba. Las sumas de la 1.5.7 y anteriores no están firmadas.
 
 ---
 
@@ -449,7 +452,7 @@ El detalle completo está en [`docs/roadmap.md`](docs/roadmap.md). La guía inic
 
 ## Estado actual
 
-Versión del proyecto: **1.6** ( [`VERSION`](VERSION) ), en preparación; la última ISO publicada es la 1.5.7 (28 de noviembre de 2026).
+Versión del proyecto: **1.6** ( [`VERSION`](VERSION) ), publicada el 2 de diciembre de 2026 como ISO y como actualización desde la 1.5.
 
 ChurrOS cuenta con ISO personalizada, ediciones Niri, XFCE y servidor, construcción basada en archiso, CLI de desarrollo, Calamares, aplicaciones Rust, actualizador, rollback Btrfs, branding propio, tema GRUB y CI. La guía inicial está en [`docs/user-guide.md`](docs/user-guide.md); todavía faltan la prueba automatizada de instalación en disco, la firma obligatoria de actualizaciones y el repositorio remoto firmado.
 

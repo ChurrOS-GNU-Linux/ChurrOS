@@ -12,7 +12,7 @@ ChurrOS se prueba en capas. Los tests estáticos, Rust, GUI, contenedor y polkit
 | ISO | `./churros test --iso [ISO]` | ~2 min | el producto final, sin arrancarlo | `iso.yml` nightly/manual; `iso-arm64.yml` nightly/manual |
 | Arranque | `./churros test --boot [ISO]` | 3 min con KVM | la sesión Live en QEMU, desde dentro | `iso.yml` nightly/manual |
 | Instalación | `./churros test --install [ISO]` | ~10 min con KVM | Calamares hasta el disco y el primer arranque del sistema instalado (niri, UEFI) | `iso.yml` nightly/manual, edición niri |
-| Actualización | `./churros test --upgrade [ISO]` | ~15 min con KVM | una 1.5.7 instalada se actualiza con el bundle del repositorio y vuelve a arrancar | `iso.yml` nightly/manual, edición niri |
+| Actualización | `./churros test --upgrade [ISO]` | ~15 min con KVM | una 1.6 instalada se actualiza con el bundle del repositorio y vuelve a arrancar | `iso.yml` nightly/manual, edición niri |
 | Manual | `./churros run` | — | lo que todavía no se automatiza (ver abajo) | — |
 
 `CHURROS_STRICT=1` (y `CI=true`, que GitHub exporta) hace que una herramienta
@@ -296,7 +296,7 @@ qué disco se borra y qué cuenta como sistema limpio.
 
 `./churros test --upgrade [ISO]` (#429) usa la misma prueba con una tercera
 fase. Sin ISO, descarga la `UPGRADE_FROM` de `scripts/cli/test.sh` (hoy la
-1.5.7 niri) en `out/anteriores/` y la comprueba con el `SHA256SUMS-<versión>`
+1.6 niri) en `out/anteriores/` y la comprueba con el `SHA256SUMS-<versión>`
 adjunto a su release de GitHub, otro canal que el servidor de descargas: si
 no coincide, la borra y para. Construye en el contenedor el bundle del
 repositorio con `scripts/build-churros-release.sh`, firmado con una clave
@@ -326,8 +326,8 @@ fallida y el inicio de sesión real en ReGreet. Los artefactos añaden
 resultado `fallo-actualizacion` es que el actualizador no terminó bien.
 
 ```bash
-./churros test --upgrade                       # descarga la 1.5.7 y usa el bundle del repo
-python3 tests/vm/install_e2e.py out/anteriores/ChurrOS-1.5.7-niri-x86_64.iso --upgrade out/ota-e2e
+./churros test --upgrade                       # descarga la 1.6 y usa el bundle del repo
+python3 tests/vm/install_e2e.py out/anteriores/ChurrOS-1.6-niri-x86_64.iso --upgrade out/ota-e2e
 ```
 
 No cubre la clave de releases real (no está en la CI), ni la actualización

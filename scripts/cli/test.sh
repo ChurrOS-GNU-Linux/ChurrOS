@@ -10,7 +10,7 @@
 #   ./churros test --iso [ISO]      auditoría del contenido de una ISO ya construida
 #   ./churros test --boot [ISO]     arranque de la ISO en QEMU y comprobaciones en la sesión Live
 #   ./churros test --install [ISO]  instalación completa con Calamares en QEMU y primer arranque del disco
-#   ./churros test --upgrade [ISO]  instala una ISO anterior (por defecto la 1.5.7 publicada) y la
+#   ./churros test --upgrade [ISO]  instala una ISO anterior (por defecto la 1.6 publicada) y la
 #                                   actualiza con el bundle del repositorio (build-churros-release.sh)
 #   ./churros test --mutations      autoprueba: cada regresión sembrada tiene que hacer fallar la batería
 #                                   (con --container, las de tests/container dentro del contenedor)
@@ -36,7 +36,7 @@ RUN_INSTALL=0
 RUN_UPGRADE=0
 UPGRADE_ISO=""
 # Versión publicada desde la que se prueba la actualización (#429).
-UPGRADE_FROM=1.5.7
+UPGRADE_FROM=1.6
 RUN_MUTATIONS=0
 ISO=""
 BOOT_ARGS=()
