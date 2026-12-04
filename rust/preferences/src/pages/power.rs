@@ -7,13 +7,12 @@
 use crate::widgets::group::Group;
 use crate::widgets::navigation_row;
 use crate::widgets::page::Page;
-use crate::widgets::switch_row::SwitchRow;
 
 pub fn build(navigator: gtk::Stack) -> Page {
     let page = Page::new(
         Some(navigator.clone()),
         "Energía",
-        Some("Batería y rendimiento"),
+        Some("Ajusta consumo, pantalla y suspensión"),
         None,
     );
 
@@ -41,14 +40,6 @@ pub fn build(navigator: gtk::Stack) -> Page {
         Some("Información sobre la batería"),
     ));
 
-    battery.add(&SwitchRow::new(
-        "Ahorro de energía",
-        Some("power.svg"),
-        Some("Reducir el consumo cuando sea posible"),
-        false,
-        None,
-    ));
-
     page.add(battery.widget());
 
     // ============ Pantalla ============
@@ -69,18 +60,10 @@ pub fn build(navigator: gtk::Stack) -> Page {
 
     suspend.add(&navigation_row::new(
         navigator.clone(),
-        "Suspensión automática",
+        "Suspensión y tapa",
         "power.svg",
         "sleep",
-        Some("Configurar la suspensión"),
-    ));
-
-    suspend.add(&SwitchRow::new(
-        "Suspender al cerrar la tapa",
-        Some("power.svg"),
-        Some("Solo en portátiles"),
-        true,
-        None,
+        Some("Elige cuándo suspender y qué hacer al cerrar la tapa"),
     ));
 
     page.add(suspend.widget());
