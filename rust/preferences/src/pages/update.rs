@@ -709,7 +709,7 @@ fn build_snapshot_row(
     let b = Rc::clone(&snap_box);
     delete.connect_clicked(move |button| {
         let confirm = gtk::AlertDialog::builder()
-            .message(&format!(
+            .message(format!(
                 "Se eliminará el snapshot {stamp}. No podrás restaurar el sistema a este punto. ¿Continuar?"
             ))
             .modal(true)
