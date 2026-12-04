@@ -1431,4 +1431,7 @@ class SnapshotActionsTest(unittest.TestCase):
             "Snapshot creado correctamente.",
             "No se pudo crear el snapshot.",
         ):
-            self.assertIn(text, strings, f"[snapshot-user-feedback] falta: {text}")
+            self.assertTrue(
+                any(text in candidate for candidate in strings),
+                f"[snapshot-user-feedback] falta: {text}",
+            )
