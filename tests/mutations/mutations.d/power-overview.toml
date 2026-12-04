@@ -1,0 +1,8 @@
+[[mutation]]
+name = "churros-settings: energía vuelve a mostrar un interruptor de ahorro sin acción"
+file = "rust/preferences/src/pages/power.rs"
+find = "    page.add(battery.widget());"
+replace = "    battery.add(&SwitchRow::new(\"Ahorro de energía\", Some(\"power.svg\"), Some(\"Reducir consumo\"), false, None));\n    page.add(battery.widget());"
+caught_by = "tests.static.test_rust_contract.PowerOverviewTest.test_overview_has_no_switches_without_actions"
+expect = "[power-overview-no-dead-switch]"
+why = "Un interruptor sin callback parece funcionar, pero no cambia el perfil de energía y confunde al usuario."

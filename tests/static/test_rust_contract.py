@@ -1340,6 +1340,20 @@ class LauncherArguments(unittest.TestCase):
         testlib.assert_findings(self, "rust-launch", findings)
 
 
+class PowerOverviewTest(unittest.TestCase):
+    def test_overview_has_no_switches_without_actions(self):
+        """Los controles de energía deben navegar a ajustes reales, no parecer interruptores activos."""
+        path = ROOT / "rust/preferences/src/pages/power.rs"
+        code, strings = lex_rust(testlib.read_text(path))
+        self.assertNotIn("SwitchRow::new", code, "[power-overview-no-dead-switch]")
+        self.assertNotIn("Ahorro de energía", strings, "[power-overview-no-dead-switch]")
+        self.assertNotIn("Suspender al cerrar la tapa", strings, "[power-overview-no-dead-switch]")
+        for target in ("power-profile", "battery", "display-timeout", "sleep"):
+            self.assertIn(target, strings, f"[power-overview-links] falta el acceso a {target}")
+        self.assertIn("Ajusta consumo, pantalla y suspensión", strings,
+                      "[power-overview-helpful-subtitle]")
+
+
 class NiriWindowRules(unittest.TestCase):
     def test_window_rules_match_real_app_ids(self):
         ids = application_ids()
