@@ -5,19 +5,15 @@
 
 use gtk::prelude::*;
 
-use std::cell::RefCell;
-use std::path::PathBuf;
+use std::cell::Cell;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::mpsc::TryRecvError;
 
 use crate::services::backup_service::BackupService;
 use crate::widgets::group::Group;
 use crate::widgets::page::Page;
 use crate::widgets::row::Row;
-
-// Equivalente a self._status_label (los callbacks son Fn(&gtk::Button),
-// asi que el label se comparte via thread_local).
-thread_local! {
-    static STATUS_LABEL: RefCell<Option<gtk::Label>> = RefCell::new(None);
-}
 
 struct WLabel(gtk::Label);
 impl crate::widgets::AsWidget for WLabel {
@@ -34,51 +30,6 @@ pub fn build(navigator: gtk::Stack) -> Page {
         Some("system".to_string()),
     );
 
-    // ---------- Exportar ----------
-    let mut export_group = Group::new("Exportar");
-
-    export_group.add(&Row::new(
-        "Exportar configuracion",
-        Some("Empaqueta ajustes y dotfiles en un archivo .tar"),
-        Some("backup.svg"),
-        None,
-        None,
-        Some(Box::new(on_export)),
-    ));
-
-    page.add(export_group.widget());
-
-    // ---------- Importar ----------
-    let mut import_group = Group::new("Importar");
-
-    import_group.add(&Row::new(
-        "Importar configuracion",
-        Some("Restaurar desde un backup de ChurrOS (.tar)"),
-        Some("backup.svg"),
-        None,
-        None,
-        Some(Box::new(on_import)),
-    ));
-
-    page.add(import_group.widget());
-
-    // ---------- Restablecer ----------
-    let mut reset_group = Group::new("Restablecer");
-
-    reset_group.add(&Row::new(
-        "Restablecer a valores de fabrica",
-        Some("Borra tus cambios y restaura los defaults de ChurrOS"),
-        Some("backup.svg"),
-        None,
-        None,
-        Some(Box::new(on_reset)),
-    ));
-
-    page.add(reset_group.widget());
-
-    // ---------- Estado ----------
-    let mut status_group = Group::new("Estado");
-
     let status_label = gtk::Label::new(Some("Listo."));
     status_label.set_xalign(0.0);
     status_label.set_wrap(true);
@@ -87,8 +38,64 @@ pub fn build(navigator: gtk::Stack) -> Page {
     status_label.set_margin_end(14);
     status_label.set_margin_top(10);
     status_label.set_margin_bottom(10);
+    let busy = Rc::new(Cell::new(false));
 
-    STATUS_LABEL.with(|s| *s.borrow_mut() = Some(status_label.clone()));
+    // ---------- Exportar ----------
+    let mut export_group = Group::new("Exportar");
+
+    let export_status = status_label.clone();
+    let export_busy = Rc::clone(&busy);
+    export_group.add(&Row::new(
+        "Exportar configuracion",
+        Some("Empaqueta ajustes y dotfiles en un archivo .tar.zst comprimido"),
+        Some("backup.svg"),
+        None,
+        None,
+        Some(Box::new(move |button| {
+            on_export(button, export_status.clone(), Rc::clone(&export_busy));
+        })),
+    ));
+
+    page.add(export_group.widget());
+
+    // ---------- Importar ----------
+    let mut import_group = Group::new("Importar");
+
+    let import_status = status_label.clone();
+    let import_busy = Rc::clone(&busy);
+    import_group.add(&Row::new(
+        "Importar configuracion",
+        Some("Restaurar desde un backup de ChurrOS (.tar.zst o .tar)"),
+        Some("backup.svg"),
+        None,
+        None,
+        Some(Box::new(move |button| {
+            on_import(button, import_status.clone(), Rc::clone(&import_busy));
+        })),
+    ));
+
+    page.add(import_group.widget());
+
+    // ---------- Restablecer ----------
+    let mut reset_group = Group::new("Restablecer");
+
+    let reset_status = status_label.clone();
+    let reset_busy = Rc::clone(&busy);
+    reset_group.add(&Row::new(
+        "Restablecer a valores de fabrica",
+        Some("Borra tus cambios y restaura los defaults de ChurrOS"),
+        Some("backup.svg"),
+        None,
+        None,
+        Some(Box::new(move |button| {
+            on_reset(button, reset_status.clone(), Rc::clone(&reset_busy));
+        })),
+    ));
+
+    page.add(reset_group.widget());
+
+    // ---------- Estado ----------
+    let mut status_group = Group::new("Estado");
 
     status_group.add(&WLabel(status_label));
     page.add(status_group.widget());
@@ -99,31 +106,104 @@ pub fn build(navigator: gtk::Stack) -> Page {
 /// Filtro de archivos tar (equivalente al Gtk.FileFilter del Python).
 fn tar_filter() -> gtk::FileFilter {
     let filter = gtk::FileFilter::new();
-    filter.set_name(Some("Archivo tar"));
+    filter.set_name(Some("Backup de ChurrOS (.tar.zst o .tar)"));
     filter.add_pattern("*.tar");
-    filter.add_pattern("*.tar.gz");
     filter.add_pattern("*.tar.zst");
     filter
 }
 
-/// Equivalente a _set_status.
-fn set_status(msg: &str) {
-    STATUS_LABEL.with(|s| {
-        if let Some(label) = s.borrow().as_ref() {
-            label.set_label(msg);
+fn set_status(label: &gtk::Label, msg: &str) {
+    label.set_label(msg);
+}
+
+/// Ejecuta una operación de disco fuera del hilo GTK y devuelve su resultado a la UI.
+fn run_backup_task<F>(
+    button: &gtk::Button,
+    status: &gtk::Label,
+    busy: &Rc<Cell<bool>>,
+    progress: &str,
+    task: F,
+    on_success: impl FnOnce() + 'static,
+)
+where
+    F: FnOnce() -> Result<String, String> + Send + 'static,
+{
+    if busy.get() {
+        set_status(status, "Ya hay una operación de copia de seguridad en curso.");
+        return;
+    }
+    busy.set(true);
+    button.set_sensitive(false);
+    set_status(status, progress);
+
+    let status = status.clone();
+    let busy = Rc::clone(busy);
+    let button = button.clone();
+    let (tx, rx) = std::sync::mpsc::channel::<Result<String, String>>();
+    std::thread::spawn(move || {
+        let _ = tx.send(task());
+    });
+    let mut on_success = Some(on_success);
+    glib::timeout_add_local(std::time::Duration::from_millis(120), move || {
+        match rx.try_recv() {
+            Ok(Ok(message)) => {
+                if let Some(on_success) = on_success.take() {
+                    on_success();
+                }
+                set_status(&status, &message);
+                busy.set(false);
+                button.set_sensitive(true);
+                glib::ControlFlow::Break
+            }
+            Ok(Err(error)) => {
+                set_status(&status, &error);
+                busy.set(false);
+                button.set_sensitive(true);
+                glib::ControlFlow::Break
+            }
+            Err(TryRecvError::Empty) => glib::ControlFlow::Continue,
+            Err(TryRecvError::Disconnected) => {
+                set_status(&status, "La operación terminó sin devolver un resultado.");
+                busy.set(false);
+                button.set_sensitive(true);
+                glib::ControlFlow::Break
+            }
         }
     });
 }
 
+/// Devuelve siempre un nombre acorde con el archivo Zstandard producido por BackupService.
+fn zstd_backup_path(path: &Path) -> PathBuf {
+    let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+        return path.with_extension("tar.zst");
+    };
+    if name.to_ascii_lowercase().ends_with(".tar.zst") {
+        return path.to_path_buf();
+    }
+    let lower = name.to_ascii_lowercase();
+    let stem = if lower.ends_with(".tar.gz") {
+        &name[..name.len() - ".tar.gz".len()]
+    } else if lower.ends_with(".tar") {
+        &name[..name.len() - ".tar".len()]
+    } else {
+        Path::new(name).file_stem().and_then(|s| s.to_str()).unwrap_or(name)
+    };
+    path.with_file_name(format!("{stem}.tar.zst"))
+}
+
 /// Dialogo de guardar backup (equivalente a _on_export).
-fn on_export(btn: &gtk::Button) {
+fn on_export(btn: &gtk::Button, status: gtk::Label, busy: Rc<Cell<bool>>) {
+    if busy.get() {
+        set_status(&status, "Ya hay una operación de copia de seguridad en curso.");
+        return;
+    }
     let Some(window) = btn.root().and_downcast::<gtk::Window>() else {
-        set_status("Error: no se pudo abrir el dialog (pagina sin root).");
+        set_status(&status, "Error: no se pudo abrir el dialog (pagina sin root).");
         return;
     };
 
     let dialog = gtk::FileDialog::new();
-    dialog.set_title("Guardar backup");
+    dialog.set_title("Guardar backup comprimido");
 
     let filter = tar_filter();
     let filters = gio::ListStore::new::<gtk::FileFilter>();
@@ -131,31 +211,43 @@ fn on_export(btn: &gtk::Button) {
     dialog.set_filters(Some(&filters));
     dialog.set_default_filter(Some(&filter));
 
-    dialog.set_initial_name(Some("churros-backup.tar"));
+    dialog.set_initial_name(Some("churros-backup.tar.zst"));
     let home = churros_services::home_dir();
     dialog.set_initial_folder(Some(&gio::File::for_path(&home)));
 
+    let btn = btn.clone();
     dialog.save(Some(&window), None::<&gio::Cancellable>, move |result| {
         let Ok(file) = result else {
             return;
         };
-        let Some(path) = file.path().map(|p| p.to_string_lossy().to_string()) else {
+        let Some(selected_path) = file.path() else {
+            set_status(&status, "No se pudo determinar la ruta del backup.");
             return;
         };
-
-        set_status("Exportando...");
-
-        match BackupService::export_to(&path) {
-            Ok(_) => set_status(&format!("Backup guardado en {path}")),
-            Err(e) => set_status(&format!("Error al exportar: {e}")),
-        }
+        let path = zstd_backup_path(&selected_path);
+        let path_for_task = path.clone();
+        let path_for_message = path.display().to_string();
+        run_backup_task(
+            &btn,
+            &status,
+            &busy,
+            "Exportando backup…",
+            move || BackupService::export_to(&path_for_task.to_string_lossy())
+                .map(|_| format!("Backup guardado en {path_for_message}"))
+                .map_err(|e| format!("Error al exportar: {e}")),
+            || {},
+        );
     });
 }
 
 /// Dialogo de abrir backup (equivalente a _on_import).
-fn on_import(btn: &gtk::Button) {
+fn on_import(btn: &gtk::Button, status: gtk::Label, busy: Rc<Cell<bool>>) {
+    if busy.get() {
+        set_status(&status, "Ya hay una operación de copia de seguridad en curso.");
+        return;
+    }
     let Some(window) = btn.root().and_downcast::<gtk::Window>() else {
-        set_status("Error: no se pudo abrir el dialog (pagina sin root).");
+        set_status(&status, "Error: no se pudo abrir el dialog (pagina sin root).");
         return;
     };
 
@@ -179,16 +271,16 @@ fn on_import(btn: &gtk::Button) {
         let Some(path) = file.path() else {
             return;
         };
-        let path = path.to_string_lossy().to_string();
-        if !PathBuf::from(&path).is_file() {
+        if !path.is_file() {
+            set_status(&status, "El archivo seleccionado no existe o no es accesible.");
             return;
         }
-        confirm_import(&btn, &path);
+        confirm_import(&btn, &path.to_string_lossy(), status, busy);
     });
 }
 
 /// Confirmacion de importacion (equivalente a _confirm_import).
-fn confirm_import(btn: &gtk::Button, path: &str) {
+fn confirm_import(btn: &gtk::Button, path: &str, status: gtk::Label, busy: Rc<Cell<bool>>) {
     let confirm = gtk::AlertDialog::builder()
         .message(
             "Esto reemplazara tu configuracion actual con la del archivo seleccionado. ¿Continuar?",
@@ -199,6 +291,7 @@ fn confirm_import(btn: &gtk::Button, path: &str) {
 
     let window = btn.root().and_downcast::<gtk::Window>();
     let path = path.to_string();
+    let btn = btn.clone();
 
     confirm.choose(window.as_ref(), None::<&gio::Cancellable>, move |result| {
         let Ok(response) = result else {
@@ -208,20 +301,27 @@ fn confirm_import(btn: &gtk::Button, path: &str) {
             return;
         }
 
-        set_status("Importando...");
-
-        match BackupService::import_from(&path) {
-            Ok(_) => set_status(
-                "Configuracion importada. Reinicia las apps para ver todos los cambios.",
-            ),
-            Err(e) => set_status(&format!("Error al importar: {e}")),
-        }
+        run_backup_task(
+            &btn,
+            &status,
+            &busy,
+            "Importando backup…",
+            move || BackupService::import_from(&path)
+                .map(|_| "Configuración importada. Reinicia las apps para ver todos los cambios.".to_string())
+                .map_err(|e| format!("Error al importar: {e}")),
+            || {},
+        );
     });
 }
 
 /// Confirmacion de restablecimiento (equivalente a _on_reset).
-fn on_reset(btn: &gtk::Button) {
+fn on_reset(btn: &gtk::Button, status: gtk::Label, busy: Rc<Cell<bool>>) {
+    if busy.get() {
+        set_status(&status, "Ya hay una operación de copia de seguridad en curso.");
+        return;
+    }
     let Some(parent) = btn.root().and_downcast::<gtk::Window>() else {
+        set_status(&status, "Error: no se pudo abrir la confirmación de restablecimiento.");
         return;
     };
 
@@ -284,16 +384,35 @@ fn on_reset(btn: &gtk::Button) {
     });
 
     let dialog_ok = dialog.clone();
-    confirm.connect_clicked(move |_| {
+    let status_for_reset = status.clone();
+    let busy_for_reset = Rc::clone(&busy);
+    confirm.connect_clicked(move |button| {
         dialog_ok.close();
-        set_status("Restableciendo...");
-        match BackupService::reset_to_defaults() {
-            Ok(_) => set_status(
-                "Configuraciones restablecidas a defaults. Reinicia las apps para ver todos los cambios.",
-            ),
-            Err(e) => set_status(&format!("Error al restablecer: {e}")),
-        }
+        run_backup_task(
+            button,
+            &status_for_reset,
+            &busy_for_reset,
+            "Restableciendo ajustes…",
+            || BackupService::reset_to_defaults_files()
+                .map(|_| "Configuraciones restablecidas. Reinicia las apps para ver todos los cambios.".to_string())
+                .map_err(|e| format!("Error al restablecer: {e}")),
+            BackupService::apply_reset_runtime,
+        );
     });
 
     dialog.present();
+}
+
+#[cfg(test)]
+mod backup_path_tests {
+    use super::zstd_backup_path;
+    use std::path::Path;
+
+    #[test]
+    fn exported_backup_names_always_match_zstd_content() {
+        assert_eq!(zstd_backup_path(Path::new("backup.tar")), Path::new("backup.tar.zst"));
+        assert_eq!(zstd_backup_path(Path::new("backup.tar.gz")), Path::new("backup.tar.zst"));
+        assert_eq!(zstd_backup_path(Path::new("backup.tar.zst")), Path::new("backup.tar.zst"));
+        assert_eq!(zstd_backup_path(Path::new("backup.zip")), Path::new("backup.tar.zst"));
+    }
 }
