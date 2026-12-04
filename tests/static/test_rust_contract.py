@@ -1345,7 +1345,10 @@ class PowerOverviewTest(unittest.TestCase):
         """Los controles de energía deben navegar a ajustes reales, no parecer interruptores activos."""
         path = ROOT / "rust/preferences/src/pages/power.rs"
         code, strings = lex_rust(testlib.read_text(path))
-        self.assertNotIn("SwitchRow::new", code, "[power-overview-no-dead-switch]")
+        # Identify the switch widget by its imported type/module, not its local
+        # alias or constructor spelling (`SwitchRow as PowerToggle`, etc.).
+        self.assertNotRegex(code, r"\b(?:switch_row|SwitchRow|Switch)\b",
+                            "[power-overview-no-dead-switch]")
         self.assertNotIn("Ahorro de energía", strings, "[power-overview-no-dead-switch]")
         self.assertNotIn("Suspender al cerrar la tapa", strings, "[power-overview-no-dead-switch]")
         for target in ("power-profile", "battery", "display-timeout", "sleep"):

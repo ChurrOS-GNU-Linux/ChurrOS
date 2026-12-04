@@ -1,8 +1,8 @@
 [[mutation]]
-name = "churros-settings: energía vuelve a mostrar un interruptor de ahorro sin acción"
+name = "churros-settings: energía vuelve a mostrar un interruptor sin acción bajo alias"
 file = "rust/preferences/src/pages/power.rs"
 find = "    page.add(battery.widget());"
-replace = "    battery.add(&SwitchRow::new(\"Ahorro de energía\", Some(\"power.svg\"), Some(\"Reducir consumo\"), false, None));\n    page.add(battery.widget());"
+replace = "    use crate::widgets::switch_row::SwitchRow as PowerToggle;\n    battery.add(&PowerToggle::new(\"Ahorro de energía\", Some(\"power.svg\"), Some(\"Reducir consumo\"), false, None));\n    page.add(battery.widget());"
 caught_by = "tests.static.test_rust_contract.PowerOverviewTest.test_overview_has_no_switches_without_actions"
 expect = "[power-overview-no-dead-switch]"
-why = "Un interruptor sin callback parece funcionar, pero no cambia el perfil de energía y confunde al usuario."
+why = "Un SwitchRow renombrado puede evadir un test que solo busca el constructor literal, aunque siga siendo un interruptor sin callback."
