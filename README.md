@@ -108,7 +108,7 @@ minisign -Vm SHA256SUMS-1.6 -P RWT+ogBkrQbs+jBYJykpZ2DuSFgh9nSHdS6KmnUU+wFQUQsot
 sha256sum -c SHA256SUMS-1.6 --ignore-missing
 ```
 
-La primera orden tiene que decir `Trusted comment: ChurrOS ISO SHA256SUMS v1.6`. Las sumas de la 1.5.7 y anteriores no están firmadas.
+La primera orden tiene que decir `Trusted comment: ChurrOS ISO SHA256SUMS v1.6`, y la segunda tiene que nombrar tu ISO con `OK` (o «La suma coincide»): con `--ignore-missing`, un fichero con otro nombre no se comprueba. Las sumas de la 1.5.7 y anteriores no están firmadas.
 
 ---
 
