@@ -1419,8 +1419,11 @@ class SnapshotActionsTest(unittest.TestCase):
                       "[snapshot-delete-result]")
         self.assertIn("UpdateService::create_snapshot()", code,
                       "[snapshot-create-result]")
+        self.assertTrue(
+            any("No podrás restaurar el sistema a este punto." in text for text in strings),
+            "[snapshot-delete-warning]",
+        )
         for text in (
-            "No podrás restaurar el sistema a este punto.",
             "Cancelar",
             "Eliminar",
             "Snapshot eliminado.",
