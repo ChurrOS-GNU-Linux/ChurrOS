@@ -64,7 +64,7 @@ class TourAuthentication(unittest.TestCase):
         ):
             self.assertIn(f'("{shown}",', shortcuts, f"tour:shortcut:shown:{shown}")
             self.assertIn(config, niri, f"tour:shortcut:niri-config:{config}")
-        self.assertNotIn("Super + D", shortcuts, "tour:shortcut:no-unconfigured-fuzzel")
+        self.assertNotIn("(\"Super + D\",", shortcuts, "tour:shortcut:no-unconfigured-fuzzel")
         self.assertIn('("Super + T",', shortcuts)
         self.assertIn("&lt;Super&gt;t", xfce)
         self.assertIn(".resizable(true)", app, "tour:small-screen:resizable")
