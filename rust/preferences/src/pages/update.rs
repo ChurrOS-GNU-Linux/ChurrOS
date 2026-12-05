@@ -125,7 +125,7 @@ pub fn build(navigator: gtk::Stack) -> Page {
         Some(Box::new(move |button| run_update(&log_rc, button))),
     ));
 
-    action_group.add(update_expander.as_ref());
+    action_group.add(update_expander.as_ref().upcast_ref::<gtk::Widget>());
 
     let status_row = Row::new(
         "Estado",
