@@ -48,6 +48,31 @@ class TourAuthentication(unittest.TestCase):
         self.assertIn("timer.remove();", page)
         self.assertIn("index, total, true)", page, "tour:progress:final-drain")
 
+    def test_first_run_shortcuts_match_shipped_bindings_and_fit_small_screens(self):
+        shortcuts = (TOUR / "pages/shortcuts.rs").read_text()
+        app = (TOUR / "app.rs").read_text()
+        niri = (testlib.ROOT / "archiso/airootfs/etc/skel/.config/niri/config.kdl").read_text()
+        xfce = (testlib.ROOT / "archiso/airootfs/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-keyboard-shortcuts.xml").read_text()
+        for shown, config in (
+            ("Super + Return", "Mod+Return"),
+            ("Super + Space", "Mod+Space"),
+            ("Super + Shift + Space", "Mod+Shift+Space"),
+            ("Super + P", "Mod+P"),
+            ("Super + C", "Mod+C"),
+            ("Super + Shift + F", "Mod+Shift+F"),
+            ("Super + Shift + /", "Mod+Shift+Slash"),
+        ):
+            self.assertIn(f'("{shown}",', shortcuts, f"tour:shortcut:shown:{shown}")
+            self.assertIn(config, niri, f"tour:shortcut:niri-config:{config}")
+        self.assertNotIn("Super + D", shortcuts, "tour:shortcut:no-unconfigured-fuzzel")
+        self.assertIn('("Super + T",', shortcuts)
+        self.assertIn("&lt;Super&gt;t", xfce)
+        self.assertIn(".resizable(true)", app, "tour:small-screen:resizable")
+        self.assertIn("page_scroller.set_child(Some(&stack));", app,
+                      "tour:small-screen:scrollable-pages")
+        self.assertIn("content.append(&page_scroller);", app,
+                      "tour:small-screen:scroller-in-layout")
+
     def run_install(self, code: int, cancel: bool = False):
         source = (TOUR / "installation.rs").read_text()
         script = re.search(r'pub const INSTALL_SCRIPT: &str = r#"(.*?)"#;', source, re.S)

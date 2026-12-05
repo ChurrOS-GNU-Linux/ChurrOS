@@ -1,0 +1,27 @@
+[[mutation]]
+name = "churros-tour: la guía de atajos usa un binding Niri falso"
+file = "rust/churros-tour/src/pages/shortcuts.rs"
+find = '("Super + Return", "Abrir la terminal (Foot)")'
+replace = '("Super + T", "Abrir la terminal (Foot)")'
+caught_by = "cargo test --offline --locked --manifest-path rust/Cargo.toml -p churros-tour niri_shortcut_guide_matches_the_shipped_configuration"
+requires = "container"
+expect = "[tour-shortcuts-niri]"
+why = "El Tour enseñaría un atajo que no abre la terminal; la prueba debe comparar la ayuda con los bindings reales de la ISO."
+
+[[mutation]]
+name = "churros-tour: desactiva el redimensionado accesible en pantallas pequeñas"
+file = "rust/churros-tour/src/app.rs"
+find = ".resizable(true)"
+replace = ".resizable(false)"
+caught_by = "python3 -m unittest tests.static.test_tour_authentication"
+expect = "tour:small-screen:resizable"
+why = "En pantallas pequeñas la ventana fija recorta la guía y sus controles."
+
+[[mutation]]
+name = "churros-tour: quita el scroll de las páginas en pantallas pequeñas"
+file = "rust/churros-tour/src/app.rs"
+find = "page_scroller.set_child(Some(&stack));"
+replace = "page_scroller.set_child(None::<&gtk::Widget>);"
+caught_by = "python3 -m unittest tests.static.test_tour_authentication"
+expect = "tour:small-screen:scrollable-pages"
+why = "El contenido largo de la guía dejaría de poder desplazarse y se ocultaría bajo la barra de acciones."
