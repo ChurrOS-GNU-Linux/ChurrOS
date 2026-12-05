@@ -496,6 +496,8 @@ type CheckResults = (
 fn update_details_text(
     pacman: &Result<Vec<String>, CheckFailed>,
     flatpak: &Result<Vec<String>, CheckFailed>,
+    churros: &Result<Option<String>, CheckFailed>,
+    installed_churros: &str,
 ) -> String {
     fn append_section(out: &mut String, title: &str, result: &Result<Vec<String>, CheckFailed>) {
         if !out.is_empty() {
@@ -522,6 +524,13 @@ fn update_details_text(
     let mut out = String::new();
     append_section(&mut out, "Pacman (paquetes y versiones)", pacman);
     append_section(&mut out, "Flatpak", flatpak);
+    out.push('\n');
+    out.push_str("Utilidades de ChurrOS:\n");
+    match churros.as_ref() {
+        Err(_) => out.push_str("No se pudo comprobar.\n"),
+        Ok(None) => out.push_str(&format!("Al día (v{installed_churros}).\n")),
+        Ok(Some(version)) => out.push_str(&format!("v{installed_churros} → v{version} disponible.\n")),
+    }
     out
 }
 
@@ -542,7 +551,16 @@ fn kernel_update_line(line: &str) -> bool {
     let package_action = tokens.iter().any(|token| {
         matches!(
             *token,
-            "upgraded" | "upgrading" | "installed" | "installing" | "reinstalled"
+            "upgraded"
+                | "upgrading"
+                | "installed"
+                | "installing"
+                | "reinstalled"
+                | "actualizado"
+                | "actualizando"
+                | "instalado"
+                | "instalando"
+                | "reinstalado"
         )
     });
     package_action && tokens.iter().any(|token| KERNEL_PACKAGES.contains(token))
@@ -581,10 +599,10 @@ fn check_updates(
                 if let Some(row) = status_rc.borrow().as_ref() {
                     row.set_subtitle(&packages_summary(pacman_count, flatpak_count));
                 }
-                details_rc.set_text(&update_details_text(&p, &f));
+                let installed = UpdateService::installed_churros_version();
+                details_rc.set_text(&update_details_text(&p, &f, &c, &installed));
                 expander_rc.set_visible(true);
                 expander_rc.set_expanded(true);
-                let installed = UpdateService::installed_churros_version();
                 if let Some(row) = churros_rc.borrow().as_ref() {
                     row.set_subtitle(&churros_summary(c, &installed));
                 }
@@ -947,16 +965,21 @@ mod tests {
     fn update_preview_shows_versions_and_does_not_turn_errors_into_zero() {
         let pacman = Ok(vec!["linux-cachyos 7.2.9-2 -> 7.2.10-1".to_string()]);
         let flatpak: Result<Vec<String>, CheckFailed> = Err(CheckFailed);
-        let details = update_details_text(&pacman, &flatpak);
+        let churros = Ok(Some("1.3".to_string()));
+        let details = update_details_text(&pacman, &flatpak, &churros, "1.2");
         assert!(details.contains("linux-cachyos 7.2.9-2 -> 7.2.10-1"));
         assert!(details.contains("Flatpak:\nNo se pudo comprobar."));
         assert!(!details.contains("Flatpak:\nSin actualizaciones"));
+        assert!(details.contains("Utilidades de ChurrOS:\nv1.2 → v1.3 disponible."));
+        let current = update_details_text(&pacman, &flatpak, &Ok(None), "1.3");
+        assert!(current.contains("Al día (v1.3)."));
     }
 
     #[test]
     fn reboot_notice_only_matches_an_installed_or_upgraded_kernel_package() {
         assert!(kernel_update_line("[ALPM] upgraded linux-cachyos (7.2.9-2 -> 7.2.10-1)"));
         assert!(kernel_update_line("[ALPM] installed linux-lts (6.12.1-1)"));
+        assert!(kernel_update_line("[ALPM] actualizado linux-cachyos (7.2.9-2 -> 7.2.10-1)"));
         assert!(!kernel_update_line("[ALPM] upgraded linux-firmware (2026.12-1)"));
         assert!(!kernel_update_line("[ALPM] upgraded firefox (143.0-1)"));
         assert!(!kernel_update_line("[ALPM] upgraded linux-cachyos-headers (7.2.9-2 -> 7.2.10-1)"));

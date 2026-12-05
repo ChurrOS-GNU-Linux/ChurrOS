@@ -73,3 +73,14 @@ caught_by = "cargo test --offline --locked --manifest-path rust/Cargo.toml -p ch
 requires = "container"
 expect = "[kernel-reboot-notice]"
 why = "Tras actualizar el kernel, el usuario no sabría que necesita reiniciar para cargarlo."
+
+
+[[mutation]]
+name = "churros-settings: oculta la versión de las utilidades de ChurrOS en la vista previa"
+file = "rust/preferences/src/pages/update.rs"
+find = 'Ok(Some(version)) => out.push_str(&format!("v{installed_churros} → v{version} disponible.\n")),'
+replace = 'Ok(Some(version)) => out.push_str(&format!("No se pudo comprobar.\n")),'
+caught_by = "cargo test --offline --locked --manifest-path rust/Cargo.toml -p churros-settings update_preview_shows_versions_and_does_not_turn_errors_into_zero"
+requires = "container"
+expect = "[update-preview-churros-version]"
+why = "La vista previa dejaría fuera la versión de las utilidades de ChurrOS que ofrece actualizar."
