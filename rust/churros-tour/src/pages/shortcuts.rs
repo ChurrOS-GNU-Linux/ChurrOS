@@ -1,38 +1,50 @@
 use gtk::prelude::*;
 
+fn shortcuts_for_edition(edition: &str) -> (&'static str, &'static str, &'static [(&'static str, &'static str)]) {
+    const XFCE: &[(&str, &str)] = &[
+        ("Super", "Abrir el menú de aplicaciones"),
+        ("Super + T", "Abrir la terminal"),
+        ("Super + Q", "Cerrar la ventana actual"),
+        ("Alt + Tab", "Cambiar de ventana"),
+        ("Super + L", "Bloquear la pantalla"),
+        ("Super + I", "Abrir Ajustes"),
+        ("Super + C", "Abrir el centro de control"),
+    ];
+    const NIRI: &[(&str, &str)] = &[
+        ("Super + Return", "Abrir la terminal (Foot)"),
+        ("Super + Q", "Cerrar la ventana actual"),
+        ("Super + Space", "Abrir el lanzador de aplicaciones"),
+        ("Super + Shift + Space", "Abrir Fuzzel (lanzador alternativo)"),
+        ("Super + P", "Abrir Ajustes"),
+        ("Super + C", "Abrir el centro de control"),
+        ("Super + Shift + F", "Alternar pantalla completa"),
+        ("Super + Shift + /", "Mostrar todos los atajos"),
+        ("Super + Flechas", "Mover el foco entre columnas y ventanas"),
+        ("Super + Shift + Flechas", "Mover la columna o ventana"),
+    ];
+
+    if edition == "xfce" || edition == "server" {
+        (
+            "Atajos de teclado (XFCE)",
+            "Puedes usar estos atajos o abrir el menú de aplicaciones para encontrar lo que necesitas:",
+            XFCE,
+        )
+    } else {
+        (
+            "Atajos de teclado (Niri)",
+            "ChurrOS se puede manejar con teclado. Super es la tecla Windows o Command según tu teclado. También puedes ver la lista completa con el último atajo:",
+            NIRI,
+        )
+    }
+}
+
 pub fn build() -> gtk::Box {
     let container = gtk::Box::new(gtk::Orientation::Vertical, 10);
     container.set_valign(gtk::Align::Center);
     container.set_halign(gtk::Align::Center);
 
-    let ed = churros_services::version::edition();
-
-    let (title, description, shortcuts) = if ed == "xfce" || ed == "server" {
-        (
-            "Atajos de Teclado (Xfce)",
-            "Conoce los atajos más importantes para moverte rápido por ChurrOS:",
-            vec![
-                ("Super", "Abrir menú de aplicaciones"),
-                ("Super + T", "Abrir Terminal"),
-                ("Super + Q", "Cerrar ventana actual"),
-                ("Alt + Tab", "Cambiar de ventana"),
-                ("Super + L", "Bloquear pantalla"),
-            ],
-        )
-    } else {
-        (
-            "Atajos de Teclado (Niri)",
-            "ChurrOS con Niri se maneja principalmente por teclado. Aquí tienes los atajos más importantes:",
-            vec![
-                ("Super + T", "Abrir Terminal (Foot)"),
-                ("Super + Q", "Cerrar ventana actual"),
-                ("Super + D", "Abrir lanzador de aplicaciones (Fuzzel)"),
-                ("Super + Flechas", "Mover el foco entre ventanas"),
-                ("Super + Shift + Flechas", "Mover ventana"),
-                ("Super + F", "Pantalla completa"),
-            ],
-        )
-    };
+    let edition = churros_services::version::edition();
+    let (title, description, shortcuts) = shortcuts_for_edition(&edition);
 
     let title_label = gtk::Label::new(Some(title));
     title_label.add_css_class("page-title");
@@ -65,10 +77,12 @@ pub fn build() -> gtk::Box {
         let action_lbl = gtk::Label::new(Some(action));
         action_lbl.set_halign(gtk::Align::Start);
         action_lbl.set_hexpand(true);
+        action_lbl.set_wrap(true);
         action_lbl.add_css_class("shortcut-action");
 
         let keys_lbl = gtk::Label::new(Some(keys));
         keys_lbl.set_halign(gtk::Align::End);
+        keys_lbl.set_selectable(true);
         keys_lbl.add_css_class("shortcut-keys");
 
         row_box.append(&action_lbl);
@@ -82,4 +96,55 @@ pub fn build() -> gtk::Box {
     container.append(&listbox);
 
     container
+}
+
+#[cfg(test)]
+mod tests {
+    use super::shortcuts_for_edition;
+
+    #[test]
+    fn niri_shortcut_guide_matches_the_shipped_configuration() {
+        let (_, _, entries) = shortcuts_for_edition("niri");
+        let config = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../archiso/airootfs/etc/skel/.config/niri/config.kdl"
+        ))
+        .expect("Niri config is part of the repository");
+        let mappings = [
+            ("Super + Return", "Mod+Return"),
+            ("Super + Space", "Mod+Space"),
+            ("Super + Shift + Space", "Mod+Shift+Space"),
+            ("Super + P", "Mod+P"),
+            ("Super + C", "Mod+C"),
+            ("Super + Shift + F", "Mod+Shift+F"),
+            ("Super + Shift + /", "Mod+Shift+Slash"),
+        ];
+        for (shown, configured) in mappings {
+            assert!(entries.iter().any(|(keys, _)| *keys == shown), "missing guide entry: {shown}");
+            assert!(config.contains(configured), "guide shortcut is not configured: {configured}");
+        }
+        assert!(!entries.iter().any(|(keys, _)| *keys == "Super + D"));
+        assert!(!entries.iter().any(|(keys, _)| *keys == "Super + F"));
+    }
+
+    #[test]
+    fn xfce_shortcut_guide_matches_the_shipped_configuration() {
+        let (_, _, entries) = shortcuts_for_edition("xfce");
+        let config = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../archiso/airootfs/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-keyboard-shortcuts.xml"
+        ))
+        .expect("XFCE keyboard configuration is part of the repository");
+        for (shown, configured) in [
+            ("Super", "Super_L"),
+            ("Super + T", "&lt;Super&gt;t"),
+            ("Super + Q", "&lt;Super&gt;q"),
+            ("Super + L", "&lt;Super&gt;l"),
+            ("Super + I", "&lt;Super&gt;i"),
+            ("Super + C", "&lt;Super&gt;c"),
+        ] {
+            assert!(entries.iter().any(|(keys, _)| *keys == shown), "missing guide entry: {shown}");
+            assert!(config.contains(configured), "guide shortcut is not configured: {configured}");
+        }
+    }
 }

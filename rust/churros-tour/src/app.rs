@@ -120,9 +120,9 @@ pub fn activate(app: &gtk::Application) {
     let window = gtk::ApplicationWindow::builder()
         .application(app)
         .title("ChurrOS Tour")
-        .default_width(900)
-        .default_height(680)
-        .resizable(false)
+        .default_width(840)
+        .default_height(620)
+        .resizable(true)
         .build();
 
     window.add_css_class("welcome");
@@ -250,9 +250,15 @@ pub fn activate(app: &gtk::Application) {
         }
     });
 
+    let page_scroller = gtk::ScrolledWindow::new();
+    page_scroller.set_policy(gtk::PolicyType::Automatic, gtk::PolicyType::Automatic);
+    page_scroller.set_vexpand(true);
+    page_scroller.set_child(Some(&stack));
+    page_scroller.add_css_class("tour-page-scroller");
+
     let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
     content.add_css_class("tour-content");
-    content.append(&stack);
+    content.append(&page_scroller);
     content.append(&action_bar);
 
     window.set_child(Some(&content));

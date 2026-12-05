@@ -118,8 +118,11 @@ resolución de dependencias o instalación real de los 37 paquetes. Sigue pendie
 comprobar Niri y XFCE en una ISO nueva con éxito, cancelación y reintento reales,
 y confirmar la limpieza de server.
 
-La página de atajos de Niri (`src/pages/shortcuts.rs`) muestra `Super + T`
-(terminal), `Super + D` (Fuzzel) y `Super + F` (pantalla completa), que no
-coinciden con `config.kdl`: allí la terminal es `Mod+Return`, los lanzadores
-`Mod+Space` (Noctalia) y `Mod+Shift+Space` (Fuzzel), y `Mod+F` maximiza la
-columna.
+La página de atajos de Niri se comprueba contra el `config.kdl` que se envía
+en la ISO; muestra `Super + Return` para Foot, `Super + Space` para el lanzador
+de Noctalia, `Super + Shift + Space` para Fuzzel, además de Ajustes, centro de
+control, pantalla completa y la superposición de atajos. En XFCE, la guía se
+comprueba contra el XML de atajos que se envía con el perfil. La ventana del Tour
+se puede redimensionar y sus páginas se pueden desplazar, para que las acciones
+sigan disponibles en pantallas pequeñas; las teclas de los atajos se pueden
+seleccionar/copiar.
