@@ -1056,8 +1056,8 @@ why = "Se sube VERSION y nada más: fastfetch, Calamares, /etc/churros-version y
 [[mutation]]
 name = "test_config_syntax: ModuleName con errata"
 file = "archiso/airootfs/usr/share/plymouth/themes/churros/churros.plymouth"
-find = "ModuleName=text"
-replace = "ModuleName=txet"
+find = "ModuleName=script"
+replace = "ModuleName=scrpt"
 caught_by = "tests.static.test_config_syntax"
 expect = "no es un plugin de plymouth"
 why = "ModuleName con errata: plymouthd no encuentra el plugin y no hay splash"
@@ -2442,7 +2442,7 @@ why = "Nada nombra Xorg, pero churros-xfce-session hace startx: la Live de XFCE 
 [[mutation]]
 name = "test_config_syntax: la entrada BIOS de la Live pierde archisosearchuuid"
 file = "archiso/syslinux/archiso_sys-linux.cfg"
-find_re = '^(APPEND archisobasedir=%INSTALL_DIR%) archisosearchuuid=%ARCHISO_UUID% checksum=y (copytoram=n cow_spacesize=2G)$'
+find_re = '^(APPEND archisobasedir=%INSTALL_DIR%) archisosearchuuid=%ARCHISO_UUID% checksum=y (copytoram=n cow_spacesize=2G splash)$'
 replace = '\1 checksum=y \2'
 caught_by = "tests.static.test_config_syntax"
 expect = "boot-cmdline:archiso/syslinux/archiso_sys-linux.cfg:medium:arch"
@@ -2751,7 +2751,7 @@ why = "La categoría real es wiring:test-script: la entrada no silencia nada."
 [[mutation]]
 name = "test_config_syntax: la entrada BIOS de accesibilidad pierde su APPEND"
 file = "archiso/syslinux/archiso_sys-linux.cfg"
-find_re = '^APPEND archisobasedir=%INSTALL_DIR% archisosearchuuid=%ARCHISO_UUID% accessibility=on checksum=y copytoram=n cow_spacesize=2G\n'
+find_re = '^APPEND archisobasedir=%INSTALL_DIR% archisosearchuuid=%ARCHISO_UUID% accessibility=on checksum=y copytoram=n cow_spacesize=2G splash\n'
 replace = ""
 caught_by = "tests.static.test_config_syntax"
 expect = "no-cmdline:archspeech"
@@ -3004,7 +3004,7 @@ why = "Si la sesión no exporta XAUTHORITY, preservarlo no sirve de nada: root b
 [[mutation]]
 name = "test_config_syntax: el arranque UEFI local deja de verificar airootfs.sfs"
 file = "archiso/grub/grub.cfg"
-find_re = '^(    linux /%INSTALL_DIR%/boot/%ARCH%/\$\{churros_kernel\} archisobasedir=%INSTALL_DIR% archisosearchuuid=%ARCHISO_UUID%) checksum=y (copytoram=n cow_spacesize=2G \${churros_console}\n)'
+find_re = '^(    linux /%INSTALL_DIR%/boot/%ARCH%/\$\{churros_kernel\} archisobasedir=%INSTALL_DIR% archisosearchuuid=%ARCHISO_UUID%) checksum=y (copytoram=n cow_spacesize=2G splash \${churros_console}\n)'
 replace = '\1 \2'
 caught_by = "tests.static.test_config_syntax"
 expect = "checksum=y o cms_verify=y"
