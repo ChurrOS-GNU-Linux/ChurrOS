@@ -45,6 +45,17 @@ pub fn build(navigator: gtk::Stack) -> Page {
     let status: Rc<RefCell<Option<Row>>> = Rc::new(RefCell::new(None));
     let churros_status: Rc<RefCell<Option<Row>>> = Rc::new(RefCell::new(None));
     let log_view: Rc<RefCell<Option<gtk::TextView>>> = Rc::new(RefCell::new(None));
+    let update_details = Rc::new(gtk::Label::new(None));
+    update_details.set_xalign(0.0);
+    update_details.set_wrap(true);
+    update_details.set_selectable(true);
+    update_details.set_margin_top(8);
+    update_details.set_margin_bottom(8);
+    update_details.set_margin_start(14);
+    update_details.set_margin_end(14);
+    let update_expander = Rc::new(gtk::Expander::new(Some("Ver paquetes y versiones")));
+    update_expander.set_visible(false);
+    update_expander.set_child(Some(update_details.as_ref()));
 
     // ---------- Reparación pendiente (ISO 1.4/1.5) ----------
     // Oculto salvo que haga falta. La detección lee pacman -Qi y -Sl (sin
@@ -91,24 +102,30 @@ pub fn build(navigator: gtk::Stack) -> Page {
 
     let status_rc = Rc::clone(&status);
     let churros_rc = Rc::clone(&churros_status);
+    let details_rc = Rc::clone(&update_details);
+    let expander_rc = Rc::clone(&update_expander);
     action_group.add(&Row::new(
         "Buscar actualizaciones",
         Some("Comprueba pacman, flatpak y utilidades de ChurrOS"),
         Some("system.svg"),
         None,
         None,
-        Some(Box::new(move |_| check_updates(&status_rc, &churros_rc))),
+        Some(Box::new(move |_| {
+            check_updates(&status_rc, &churros_rc, &details_rc, &expander_rc)
+        })),
     ));
 
     let log_rc = Rc::clone(&log_view);
     action_group.add(&Row::new(
         "Actualizar ahora",
-        Some("Ejecuta pacman -Syu, flatpak update y utilidades de ChurrOS"),
+        Some("Instala las actualizaciones disponibles; el registro indicará si hace falta reiniciar"),
         Some("system.svg"),
         None,
         None,
         Some(Box::new(move |button| run_update(&log_rc, button))),
     ));
+
+    action_group.add(update_expander.as_ref());
 
     let status_row = Row::new(
         "Estado",
@@ -136,6 +153,17 @@ pub fn build(navigator: gtk::Stack) -> Page {
 
     // ---------- Rollback (snapshots btrfs) ----------
     let mut rb_group = Group::new("Rollback (snapshots btrfs)");
+    let rollback_note = gtk::Label::new(Some(
+        "En Btrfs, ChurrOS crea snapshots automáticos antes de las transacciones de paquetes. Si están disponibles, aparecerán aquí para que puedas revisar o restaurar un punto anterior. En otros sistemas de archivos no hay rollback Btrfs.",
+    ));
+    rollback_note.set_xalign(0.0);
+    rollback_note.set_wrap(true);
+    rollback_note.add_css_class("row-subtitle");
+    rollback_note.set_margin_top(8);
+    rollback_note.set_margin_bottom(8);
+    rollback_note.set_margin_start(14);
+    rollback_note.set_margin_end(14);
+    rb_group.add(rollback_note.upcast_ref::<gtk::Widget>());
 
     let snap_box: Rc<gtk::Box> = Rc::new(gtk::Box::new(gtk::Orientation::Vertical, 0));
     let snapshot_status = Rc::new(gtk::Label::new(None));
@@ -460,12 +488,72 @@ fn churros_summary(check: Result<Option<String>, CheckFailed>, installed: &str) 
 }
 
 type CheckResults = (
-    Result<usize, CheckFailed>,
-    Result<usize, CheckFailed>,
+    Result<Vec<String>, CheckFailed>,
+    Result<Vec<String>, CheckFailed>,
     Result<Option<String>, CheckFailed>,
 );
 
-fn check_updates(status: &Rc<RefCell<Option<Row>>>, churros_status: &Rc<RefCell<Option<Row>>>) {
+fn update_details_text(
+    pacman: &Result<Vec<String>, CheckFailed>,
+    flatpak: &Result<Vec<String>, CheckFailed>,
+) -> String {
+    fn append_section(out: &mut String, title: &str, result: &Result<Vec<String>, CheckFailed>) {
+        if !out.is_empty() {
+            out.push('\n');
+        }
+        out.push_str(title);
+        out.push_str(":\n");
+        match result {
+            Err(CheckFailed) => out.push_str("No se pudo comprobar.\n"),
+            Ok(items) if items.is_empty() => out.push_str("Sin actualizaciones disponibles.\n"),
+            Ok(items) => {
+                for item in items.iter().take(80) {
+                    out.push_str("• ");
+                    out.push_str(item);
+                    out.push('\n');
+                }
+                if items.len() > 80 {
+                    out.push_str(&format!("… y {} más.\n", items.len() - 80));
+                }
+            }
+        }
+    }
+
+    let mut out = String::new();
+    append_section(&mut out, "Pacman (paquetes y versiones)", pacman);
+    append_section(&mut out, "Flatpak", flatpak);
+    out
+}
+
+fn kernel_update_line(line: &str) -> bool {
+    const KERNEL_PACKAGES: &[&str] = &[
+        "linux",
+        "linux-lts",
+        "linux-zen",
+        "linux-hardened",
+        "linux-cachyos",
+        "linux-cachyos-lts",
+        "linux-churrosvyper",
+    ];
+    let tokens: Vec<&str> = line
+        .split(|c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '_')
+        .filter(|token| !token.is_empty())
+        .collect();
+    let package_action = tokens.iter().any(|token| {
+        matches!(
+            *token,
+            "upgraded" | "upgrading" | "installed" | "installing" | "reinstalled"
+        )
+    });
+    package_action && tokens.iter().any(|token| KERNEL_PACKAGES.contains(token))
+}
+
+fn check_updates(
+    status: &Rc<RefCell<Option<Row>>>,
+    churros_status: &Rc<RefCell<Option<Row>>>,
+    details: &Rc<gtk::Label>,
+    expander: &Rc<gtk::Expander>,
+) {
     if let Some(row) = status.borrow().as_ref() {
         row.set_subtitle("Comprobando...");
     }
@@ -475,20 +563,27 @@ fn check_updates(status: &Rc<RefCell<Option<Row>>>, churros_status: &Rc<RefCell<
 
     let (tx, rx) = std::sync::mpsc::channel::<CheckResults>();
     std::thread::spawn(move || {
-        let p = UpdateService::check_pacman().map(|v| v.len());
-        let f = UpdateService::check_flatpak().map(|v| v.len());
+        let p = UpdateService::check_pacman();
+        let f = UpdateService::check_flatpak();
         let c = UpdateService::check_churros().map(|u| u.map(|u| u.version));
         let _ = tx.send((p, f, c));
     });
 
     let status_rc = Rc::clone(status);
     let churros_rc = Rc::clone(churros_status);
+    let details_rc = Rc::clone(details);
+    let expander_rc = Rc::clone(expander);
     glib::timeout_add_local(std::time::Duration::from_millis(150), move || {
         match rx.try_recv() {
             Ok((p, f, c)) => {
+                let pacman_count = p.as_ref().map(Vec::len).map_err(|_| CheckFailed);
+                let flatpak_count = f.as_ref().map(Vec::len).map_err(|_| CheckFailed);
                 if let Some(row) = status_rc.borrow().as_ref() {
-                    row.set_subtitle(&packages_summary(p, f));
+                    row.set_subtitle(&packages_summary(pacman_count, flatpak_count));
                 }
+                details_rc.set_text(&update_details_text(&p, &f));
+                expander_rc.set_visible(true);
+                expander_rc.set_expanded(true);
                 let installed = UpdateService::installed_churros_version();
                 if let Some(row) = churros_rc.borrow().as_ref() {
                     row.set_subtitle(&churros_summary(c, &installed));
@@ -587,9 +682,14 @@ fn run_update(log_view: &Rc<RefCell<Option<gtk::TextView>>>, button: &gtk::Butto
 
     let (tx, rx) = std::sync::mpsc::sync_channel::<String>(256);
     std::thread::spawn(move || {
+        let kernel_updated = std::cell::Cell::new(false);
         let ok_pac = {
             let tx_p = tx.clone();
+            let kernel_updated_ref = &kernel_updated;
             UpdateService::update_pacman(&move |line| {
+                if kernel_update_line(line) {
+                    kernel_updated_ref.set(true);
+                }
                 let _ = tx_p.send(line.to_string());
             })
         };
@@ -615,6 +715,12 @@ fn run_update(log_view: &Rc<RefCell<Option<gtk::TextView>>>, button: &gtk::Butto
              aceptó la contraseña de administrador que pide pkexec.\n"
         };
         let _ = tx.send(summary.to_string());
+        if kernel_updated.get() {
+            let _ = tx.send(
+                "\n[REINICIO NECESARIO] Se actualizó el kernel. Reinicia el equipo para cargar la versión nueva.\n"
+                    .to_string(),
+            );
+        }
     });
 
     let lv = Rc::clone(log_view);
@@ -835,5 +941,24 @@ mod tests {
             "v1.2 instalada · v1.3 disponible"
         );
         assert!(!churros_summary(Err(CheckFailed), "1.2").contains("al día"));
+    }
+
+    #[test]
+    fn update_preview_shows_versions_and_does_not_turn_errors_into_zero() {
+        let pacman = Ok(vec!["linux-cachyos 7.2.9-2 -> 7.2.10-1".to_string()]);
+        let flatpak: Result<Vec<String>, CheckFailed> = Err(CheckFailed);
+        let details = update_details_text(&pacman, &flatpak);
+        assert!(details.contains("linux-cachyos 7.2.9-2 -> 7.2.10-1"));
+        assert!(details.contains("Flatpak:\nNo se pudo comprobar."));
+        assert!(!details.contains("Flatpak:\nSin actualizaciones"));
+    }
+
+    #[test]
+    fn reboot_notice_only_matches_an_installed_or_upgraded_kernel_package() {
+        assert!(kernel_update_line("[ALPM] upgraded linux-cachyos (7.2.9-2 -> 7.2.10-1)"));
+        assert!(kernel_update_line("[ALPM] installed linux-lts (6.12.1-1)"));
+        assert!(!kernel_update_line("[ALPM] upgraded linux-firmware (2026.12-1)"));
+        assert!(!kernel_update_line("[ALPM] upgraded firefox (143.0-1)"));
+        assert!(!kernel_update_line("[ALPM] upgraded linux-cachyos-headers (7.2.9-2 -> 7.2.10-1)"));
     }
 }

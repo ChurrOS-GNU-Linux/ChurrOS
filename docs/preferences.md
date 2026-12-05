@@ -184,7 +184,7 @@ Páginas principales del sidebar, en orden: Sistema, Actualizaciones, Fecha y ho
 - **WaybarService** — `config.jsonc` + `style.css`; recarga relanzando Waybar o con `SIGUSR2`. `colors-waybar.css` (pywal) lo recoge Waybar por inotify, sin señal.
 - **DatetimeService** — `timedatectl` vía `churros-pkexec`.
 - **BackupService** — exporta e importa `churros-backup-*.tar.zst` (`settings.json` + dotfiles de niri, foot, fuzzel, mako, waybar, noctalia, fastfetch y el estado de Noctalia en `~/.local/state/noctalia`) y restablece desde `/usr/share/churros/defaults`.
-- **UpdateService** — comprobación/actualización asíncrona de paquetes (pacman, flatpak, utilidades ChurrOS), temporizadores systemd y gestión de snapshots Btrfs vía `churros-snapshot`.
+- **UpdateService** — comprobación/actualización asíncrona de paquetes (pacman, Flatpak y utilidades ChurrOS), temporizadores systemd y gestión de snapshots Btrfs vía `churros-snapshot`. Antes de actualizar, Ajustes permite desplegar los nombres y versiones detectados; un error de consulta se distingue de «sin actualizaciones». El registro informa si la transacción actualizó un kernel y, solo en ese caso, recomienda reiniciar. Los snapshots automáticos previos a transacciones de paquetes aplican a instalaciones Btrfs; el resto de sistemas de archivos no ofrece ese rollback.
 
 ### Valores por defecto
 
