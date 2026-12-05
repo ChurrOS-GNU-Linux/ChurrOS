@@ -1,0 +1,29 @@
+[[mutation]]
+name = "churros-settings: un adaptador Wi-Fi registrado deja de aparecer en diagnóstico"
+file = "rust/preferences/src/services/system.rs"
+find = "path.join(\"wireless\").exists() || path.join(\"phy80211\").exists()"
+replace = "false"
+caught_by = "cargo test --offline --locked --manifest-path rust/Cargo.toml -p churros-settings wifi_probe_only_reports_kernel_registered_wireless_interfaces"
+requires = "container"
+expect = "[hardware-wifi-probe]"
+why = "La pantalla reportaría que no hay Wi-Fi aunque el kernel haya registrado la interfaz; no se debe confundir hardware ausente con consulta fallida."
+
+[[mutation]]
+name = "churros-settings: una batería detectada se etiqueta como ausente"
+file = "rust/preferences/src/services/system.rs"
+find = "kind.trim().eq_ignore_ascii_case(\"battery\")"
+replace = "false"
+caught_by = "cargo test --offline --locked --manifest-path rust/Cargo.toml -p churros-settings sound_and_battery_probes_distinguish_absent_from_unreadable"
+requires = "container"
+expect = "[hardware-battery-probe]"
+why = "La comprobación no puede dejar de detectar una batería real y confundirla con un equipo de escritorio."
+
+[[mutation]]
+name = "churros-settings: no distingue una lectura de sysfs fallida de hardware opcional ausente"
+file = "rust/preferences/src/services/system.rs"
+find = "Err(_) => \"No se pudo comprobar en este sistema\".to_string(),"
+replace = "Err(_) => absent.to_string(),"
+caught_by = "cargo test --offline --locked --manifest-path rust/Cargo.toml -p churros-settings diagnostic_messages_do_not_call_missing_optional_hardware_a_failure"
+requires = "container"
+expect = "[hardware-diagnostics-unknown-not-failure]"
+why = "Un error de lectura sería presentado falsamente como si no hubiera dispositivo opcional."
