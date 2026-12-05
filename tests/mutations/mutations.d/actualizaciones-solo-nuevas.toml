@@ -52,3 +52,35 @@ caught_by = "cargo test --offline --locked --manifest-path rust/Cargo.toml -p ch
 requires = "container"
 expect = "[updates-only-newer]"
 why = "Ajustes ofrecería bajar de versión y el actualizador no la instalaría."
+
+
+[[mutation]]
+name = "churros-settings: oculta los paquetes de la vista previa de actualizaciones"
+file = "rust/preferences/src/pages/update.rs"
+find = "                    out.push_str(item);"
+replace = "                    out.push_str(\"paquete oculto\");"
+caught_by = "cargo test --offline --locked --manifest-path rust/Cargo.toml -p churros-settings update_preview_shows_versions_and_does_not_turn_errors_into_zero"
+requires = "container"
+expect = "[update-preview]"
+why = "La pantalla dejaría de mostrar los nombres y versiones que el usuario va a instalar."
+
+[[mutation]]
+name = "churros-settings: no detecta una actualización del kernel para pedir reinicio"
+file = "rust/preferences/src/pages/update.rs"
+find = "package_action && tokens.iter().any(|token| KERNEL_PACKAGES.contains(token))"
+replace = "false"
+caught_by = "cargo test --offline --locked --manifest-path rust/Cargo.toml -p churros-settings reboot_notice_only_matches_an_installed_or_upgraded_kernel_package"
+requires = "container"
+expect = "[kernel-reboot-notice]"
+why = "Tras actualizar el kernel, el usuario no sabría que necesita reiniciar para cargarlo."
+
+
+[[mutation]]
+name = "churros-settings: oculta la versión de las utilidades de ChurrOS en la vista previa"
+file = "rust/preferences/src/pages/update.rs"
+find = 'Ok(Some(version)) => out.push_str(&format!("v{installed_churros} → v{version} disponible.\n")),'
+replace = 'Ok(Some(version)) => out.push_str(&format!("No se pudo comprobar.\n")),'
+caught_by = "cargo test --offline --locked --manifest-path rust/Cargo.toml -p churros-settings update_preview_shows_versions_and_does_not_turn_errors_into_zero"
+requires = "container"
+expect = "[update-preview-churros-version]"
+why = "La vista previa dejaría fuera la versión de las utilidades de ChurrOS que ofrece actualizar."
