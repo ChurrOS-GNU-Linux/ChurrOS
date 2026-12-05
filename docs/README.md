@@ -40,6 +40,7 @@ Para preguntas y ayuda: [issues de GitHub](https://github.com/ChurrOS-GNU-Linux/
 | [Build System](build-system.md) | Cómo se construye la ISO: ediciones, arquitecturas, contenedor y paquetes locales. |
 | [Migración de ArchISO](archiso-migration.md) | Plan de retirada segura de `customize_airootfs.sh`, actualmente obsoleto en upstream. |
 | [Boot](boot.md) | Arranque de la ISO (GRUB UEFI y Syslinux BIOS). |
+| [Medición del kernel](kernel-performance.md) | Protocolo repetible para comparar kernels en hardware físico; no presume mejoras ni resultados no medidos. |
 | [Installer](installer.md) | Calamares: configuración, secuencia y pasos propios de post-instalación. |
 | [Privileged Execution](privileged-execution.md) | Reglas polkit, `churros-pkexec` y los helpers que se ejecutan como root. |
 | [Live Services](live-services.md) | Servicios systemd, usuario y scripts del entorno Live. |
