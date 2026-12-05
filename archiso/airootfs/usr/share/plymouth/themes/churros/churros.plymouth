@@ -1,4 +1,8 @@
 [Plymouth Theme]
 Name=ChurrOS
-Description=ChurrOS Boot Splash
-ModuleName=text
+Description=ChurrOS signed orbit boot animation
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/churros
+ScriptFile=/usr/share/plymouth/themes/churros/churros.script

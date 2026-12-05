@@ -23,7 +23,7 @@ decisión de identidad del proyecto, no un arreglo de paso.
 | Hostname | `archiso/airootfs/etc/hostname` (`churros`) | Tal cual | Lo escribe Calamares con la plantilla `churros-pc` de `installer/calamares/modules/users.conf` |
 | Arranque BIOS del Live | `archiso/syslinux/splash.png` (`MENU BACKGROUND` en `archiso_head.cfg`). Hoy es la imagen de archiso, con el logo de Arch Linux | Menú de Syslinux | No aplica: el instalado arranca con GRUB |
 | GRUB | `branding/grub-theme/` (`theme.txt`, fondo, fuentes `.pf2`) | El GRUB UEFI del Live (`archiso/grub/grub.cfg`) no carga tema. `build.sh` copia el tema a `/usr/share/churros/grub-theme/` | `shellprocess@grub-theme` lo copia a `/boot/grub/themes/churros/` y añade `GRUB_THEME` a `/etc/default/grub` |
-| Plymouth | `archiso/airootfs/usr/share/plymouth/themes/churros/` | Desactivado: `services.sh` enmascara las unidades de Plymouth y el initramfs del Live no lleva el hook | Hook `plymouth` en el initramfs (`initcpiocfg.conf`); `post-install` reescribe `churros.plymouth` y lo activa con `plymouth-set-default-theme -R churros` |
+| Plymouth | `archiso/airootfs/usr/share/plymouth/themes/churros/` y `archiso/airootfs/etc/plymouth/plymouthd.conf` | Tema gráfico `script`: logo ChurrOS, punto naranja que orbita cada 1.5 s y firma pequeña «by cris»; hook `plymouth` y parámetro `splash` en los arranques Live | Calamares añade el hook al initramfs y retira los masks y el override de greetd exclusivos del Live; así Plymouth no bloquea greetd/ReGreet en el sistema instalado |
 | Pantalla de login (ReGreet) | `archiso/airootfs/etc/greetd/regreet.toml` y `regreet.css` | Tal cual; `build.sh` escribe `config.toml` con inicio automático como `churros` | `configure-greetd-session` reescribe `config.toml`; `configure-greeter-locale` adapta saludo y reloj al idioma. Ver [login-greeter.md](login-greeter.md) |
 | Instalador | `installer/calamares/branding/churros/` (`branding.desc`, `stylesheet.qss`, `show.qml`, SVG) | `apply-calamares.sh` lo copia a `/etc/calamares/branding/churros/`; `build.sh` pone el nombre de la edición en `show.qml` | `post-install` borra Calamares y `/etc/calamares` |
 | Logo del sistema | `archiso/airootfs/usr/share/pixmaps/churros-logo.{svg,png}` y `usr/share/icons/hicolor/*/apps/` | Tal cual | Llega con `unpackfs` |
@@ -49,9 +49,11 @@ decisión de identidad del proyecto, no un arreglo de paso.
   recursos del tema que falten: fuentes Inter y JetBrains Mono (`.pf2`), fondo,
   píldora de selección, recuadro de la consola, logo e iconos. Están en git;
   `--regen` los rehace tras cambiar el diseño. Detalle en [boot.md](boot.md).
-- **Plymouth.** `churros.plymouth` usa `ModuleName=text`, así que se ve el
-  tema de texto: `churros.script` y `boot.png` están en el directorio, pero
-  ese módulo no los carga. La edición pi no instala Plymouth.
+- **Plymouth.** El tema usa `ModuleName=script`; `churros.script` dibuja el
+  logo y la firma desde los PNG del directorio y actualiza el punto orbital con
+  el callback de refresco. Los hooks y parámetros de arranque se mantienen
+  separados entre la Live y el sistema instalado para que el override de
+  greetd de la Live no se herede. La edición pi no instala Plymouth.
 - **Instalador.** Los comentarios de `stylesheet.qss` explican por qué no se
   pinta `QWidget` global (el parche `calamares-partition-labels.patch` elige el
   color de las leyendas de particiones según el fondo) y que la lista de pasos
@@ -86,11 +88,11 @@ decisión de identidad del proyecto, no un arreglo de paso.
   `#0F0F10` en Calamares; `typography.md` fija Inter y JetBrains Mono («no más
   de dos familias») y `ui-guidelines.md` pide JetBrains Mono, Symbols Nerd Font
   Mono y Noto Sans.
-- Plymouth: decidir si se activa el tema gráfico (`churros.script`) o se
-  retiran sus ficheros. Además, las unidades de Plymouth que `services.sh`
-  enmascara en el Live llegan enmascaradas al sistema instalado, porque ningún
-  paso de la instalación las desenmascara; falta comprobar en una VM si el
-  splash llega a verse.
+- **Plymouth en el sistema instalado.** El instalador elimina los masks de
+  las unidades Plymouth y `greetd.service.d/plymouth.conf`, que pertenece solo
+  a la Live y declara un conflicto con `plymouth-quit.service`. La instalación
+  y el primer arranque en QEMU de la versión corregida están pendientes de CI;
+  no afirmar que el tema ya pasó esa prueba hasta que termine.
 - `branding/files/os-release` declara `LOGO=churros`, pero ningún icono tiene
   ese nombre: los del sistema se llaman `churros-logo`.
 - El splash BIOS del Live (`archiso/syslinux/splash.png`) es la imagen de

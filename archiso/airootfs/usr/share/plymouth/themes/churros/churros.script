@@ -1,35 +1,100 @@
-// ChurrOS Plymouth Theme — spinner + logo with fade
-
-Window.SetBackgroundTopColor(0.067, 0.094, 0.153); // #111827
+// ChurrOS — logo, orbiting orange accent, and Cristopher's small signature.
+// 50 refreshes/second and 75 frames/turn keep the approved 1.5 s orbit.
+Window.SetBackgroundTopColor(0.067, 0.094, 0.153);
 Window.SetBackgroundBottomColor(0.067, 0.094, 0.153);
 
-logo = Image("boot.png");
-logo.SetX(Window.GetWidth() / 2 - logo.GetWidth() / 2);
-logo.SetY(Window.GetHeight() / 2 - logo.GetHeight() / 2 - 30);
+screen_width = Window.GetWidth();
+screen_height = Window.GetHeight();
+center_x = screen_width / 2;
+center_y = screen_height / 2 - 25;
 
-spinner = Sprite();
-spinner.SetX(Window.GetWidth() / 2 - spinner.GetWidth() / 2);
-spinner.SetY(Window.GetHeight() / 2 - spinner.GetHeight() / 2 + 60);
+logo_image = Image("boot.png");
+logo_scale = Math.Min(screen_width * 0.40 / logo_image.GetWidth(),
+                      screen_height * 0.48 / logo_image.GetHeight());
+logo_width = Math.Int(logo_image.GetWidth() * logo_scale);
+logo_height = Math.Int(logo_image.GetHeight() * logo_scale);
+logo_image = logo_image.Scale(logo_width, logo_height);
+logo_sprite = Sprite(logo_image);
+logo_sprite.SetPosition(center_x - logo_width / 2,
+                        center_y - logo_height / 2, 10);
 
-message = "Loading ChurrOS...";
+orbit_image = Image("orbit-dot.png");
+orbit_sprite = Sprite(orbit_image);
+orbit_sprite.SetZ(20);
+orbit_radius_x = Math.Min(screen_width * 0.27, screen_height * 0.27);
+orbit_radius_y = Math.Min(screen_width * 0.27, screen_height * 0.27);
+orbit_angle = 0;
 
-status = "";
-fun refresh_callback () {
-    logo.SetOpacity(1);
+signature_image = Image("signature.png");
+signature_scale = Math.Min(screen_width * 0.095 / signature_image.GetWidth(),
+                           screen_height * 0.065 / signature_image.GetHeight());
+signature_width = Math.Int(signature_image.GetWidth() * signature_scale);
+signature_height = Math.Int(signature_image.GetHeight() * signature_scale);
+signature_image = signature_image.Scale(signature_width, signature_height);
+signature_sprite = Sprite(signature_image);
+signature_sprite.SetPosition(screen_width - signature_width - 28,
+                             screen_height - signature_height - 22, 30);
+
+// Keep disk-unlock prompts visible over the splash on encrypted installations.
+prompt_sprite = Sprite();
+prompt_sprite.SetZ(100);
+prompt_sprite.SetOpacity(0);
+fun show_prompt(prompt, entry, secret) {
+    displayed_entry = "";
+    if (secret) {
+        index = 0;
+        while (index < entry.Length()) {
+            displayed_entry = displayed_entry + "*";
+            index = index + 1;
+        }
+    } else {
+        displayed_entry = entry;
+    }
+    prompt_image = Image.Text(prompt + "\n" + displayed_entry,
+                              1, 0.92, 0.84, 1, "Sans 18");
+    prompt_sprite.SetImage(prompt_image);
+    prompt_sprite.SetPosition(center_x - prompt_image.GetWidth() / 2,
+                              screen_height * 0.78, 100);
+    prompt_sprite.SetOpacity(1);
 }
 
-fun boot_progress_callback (duration, progress) {
-    logo.SetOpacity(1);
+fun display_password_callback(prompt, bullets) {
+    displayed_entry = "";
+    index = 0;
+    while (index < bullets) {
+        displayed_entry = displayed_entry + "*";
+        index = index + 1;
+    }
+    show_prompt(prompt, displayed_entry, false);
 }
 
-fun display_normal_callback () {
-    logo.SetOpacity(1);
+fun display_question_callback(prompt, entry) {
+    show_prompt(prompt, entry, false);
 }
 
-fun display_message_callback (msg) {
-    status = msg;
+fun display_prompt_callback(prompt, entry, is_secret) {
+    show_prompt(prompt, entry, is_secret);
 }
 
-fun quit_callback () {
-    logo.SetOpacity(0);
+fun display_normal_callback() {
+    prompt_sprite.SetOpacity(0);
 }
+
+Plymouth.SetDisplayPasswordFunction(display_password_callback);
+Plymouth.SetDisplayQuestionFunction(display_question_callback);
+Plymouth.SetDisplayPromptFunction(display_prompt_callback);
+Plymouth.SetDisplayNormalFunction(display_normal_callback);
+
+fun refresh_callback() {
+    orbit_angle = orbit_angle + 0.083775804;
+    if (orbit_angle >= 2 * Math.Pi) {
+        orbit_angle = orbit_angle - 2 * Math.Pi;
+    }
+    orbit_sprite.SetPosition(center_x + orbit_radius_x * Math.Cos(orbit_angle)
+                             - orbit_image.GetWidth() / 2,
+                             center_y + orbit_radius_y * Math.Sin(orbit_angle)
+                             - orbit_image.GetHeight() / 2, 20);
+}
+
+Plymouth.SetRefreshRate(50);
+Plymouth.SetRefreshFunction(refresh_callback);

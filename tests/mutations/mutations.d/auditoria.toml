@@ -31,7 +31,7 @@ file = "rust/preferences/src/services/backup_service.rs"
 find = "Self::restore_dotfiles()?;"
 replace = "Self::restore_dotfiles().ok();"
 caught_by = "tests.static.test_backup_reset_safety"
-expect = "[backup:reset-propagates]"
+expect = "[backup:reset-files-propagates]"
 why = "Un fallo de la restauración se presenta como éxito en la UI: la persona cree que sus ajustes volvieron a los defaults."
 
 [[mutation]]
