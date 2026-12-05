@@ -114,6 +114,12 @@ class PlymouthBootIntegration(unittest.TestCase):
         ):
             self.assertIn("rm -f /etc/systemd/system/plymouth-start.service", read(path),
                           f"[plymouth-installed-unmask] el sistema instalado hereda masks live en {path}")
+        for path in (
+            "installer/calamares/modules/shellprocess-fixboot.conf",
+            "installer/calamares/modules/aarch64/shellprocess-fixboot.conf",
+        ):
+            self.assertIn("rm -f /etc/systemd/system/greetd.service.d/plymouth.conf", read(path),
+                          f"[plymouth-installed-greetd-dropin] el sistema instalado no debe heredar el conflicto del Live en {path}")
 
 
 if __name__ == "__main__":
