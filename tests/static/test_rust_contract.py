@@ -1447,3 +1447,21 @@ class SnapshotActionsTest(unittest.TestCase):
                 any(text in candidate for candidate in strings),
                 f"[snapshot-user-feedback] falta: {text}",
             )
+
+
+class HardwareDiagnosticsContract(unittest.TestCase):
+    def test_system_page_exposes_read_only_checks_with_explicit_scope(self):
+        page = testlib.read_text(ROOT / "rust/preferences/src/pages/system.rs")
+        service = testlib.read_text(ROOT / "rust/preferences/src/services/system.rs")
+        self.assertIn('Group::new("Comprobación rápida")', page,
+                      "[hardware-diagnostics:page]")
+        for method in ("wifi_diagnostic", "sound_diagnostic", "battery_diagnostic"):
+            self.assertIn(f"SystemService::{method}()", page,
+                          f"[hardware-diagnostics:{method}]")
+        self.assertIn("no prueba conexión, salida de audio ni el estado físico del equipo", page,
+                      "[hardware-diagnostics:scope]")
+        for probe in ("wifi_interfaces_in", "sound_cards_in", "batteries_in"):
+            self.assertIn(f"pub fn {probe.removesuffix('_in')}()", service,
+                          f"[hardware-diagnostics:probe:{probe}]")
+        self.assertIn("No se pudo comprobar en este sistema", service,
+                      "[hardware-diagnostics:unknown-not-failure]")

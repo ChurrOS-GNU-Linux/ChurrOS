@@ -128,6 +128,82 @@ impl SystemService {
             })
             .clone()
     }
+
+    /// Interfaces Wi-Fi registradas por el kernel; no escanea redes ni prueba Internet.
+    pub fn wifi_interfaces() -> std::io::Result<Vec<String>> {
+        wifi_interfaces_in(Path::new("/sys/class/net"))
+    }
+
+    /// Tarjetas de sonido ALSA publicadas en sysfs; no reproduce audio.
+    pub fn sound_cards() -> std::io::Result<Vec<String>> {
+        sound_cards_in(Path::new("/sys/class/sound"))
+    }
+
+    /// Baterías expuestas por el kernel. La ausencia es normal en equipos de escritorio.
+    pub fn batteries() -> std::io::Result<Vec<String>> {
+        batteries_in(Path::new("/sys/class/power_supply"))
+    }
+
+    pub fn wifi_diagnostic() -> String {
+        diagnostic_summary(Self::wifi_interfaces(), "No se detectó Wi-Fi (puede no aplicar)")
+    }
+
+    pub fn sound_diagnostic() -> String {
+        diagnostic_summary(Self::sound_cards(), "No se detectó hardware de sonido (puede no aplicar)")
+    }
+
+    pub fn battery_diagnostic() -> String {
+        diagnostic_summary(Self::batteries(), "Sin batería detectada (normal en equipos de escritorio)")
+    }
+}
+
+
+fn wifi_interfaces_in(root: &Path) -> std::io::Result<Vec<String>> {
+    let mut interfaces = Vec::new();
+    for entry in std::fs::read_dir(root)? {
+        let entry = entry?;
+        let path = entry.path();
+        if path.join("wireless").exists() || path.join("phy80211").exists() {
+            interfaces.push(entry.file_name().to_string_lossy().into_owned());
+        }
+    }
+    interfaces.sort();
+    Ok(interfaces)
+}
+
+fn sound_cards_in(root: &Path) -> std::io::Result<Vec<String>> {
+    let mut cards = Vec::new();
+    for entry in std::fs::read_dir(root)? {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.strip_prefix("card").is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit())) {
+            cards.push(name);
+        }
+    }
+    cards.sort();
+    Ok(cards)
+}
+
+fn batteries_in(root: &Path) -> std::io::Result<Vec<String>> {
+    let mut batteries = Vec::new();
+    for entry in std::fs::read_dir(root)? {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let kind = std::fs::read_to_string(entry.path().join("type"))?;
+        if kind.trim().eq_ignore_ascii_case("battery") {
+            batteries.push(name);
+        }
+    }
+    batteries.sort();
+    Ok(batteries)
+}
+
+fn diagnostic_summary(result: std::io::Result<Vec<String>>, absent: &str) -> String {
+    match result {
+        Ok(items) if items.is_empty() => absent.to_string(),
+        Ok(items) => format!("Detectado: {}", items.join(", ")),
+        Err(_) => "No se pudo comprobar en este sistema".to_string(),
+    }
 }
 
 fn format_edition(raw: &str) -> String {
@@ -296,3 +372,64 @@ fn gpu_from_lspci() -> Option<String> {
     (!names.is_empty()).then(|| dedup_join(names))
 }
 
+
+#[cfg(test)]
+mod hardware_diagnostics_tests {
+    use super::{batteries_in, diagnostic_summary, sound_cards_in, wifi_interfaces_in};
+    use std::path::PathBuf;
+
+    fn temp_root(name: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!(
+            "churros-sysfs-{name}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        root
+    }
+
+    #[test]
+    fn wifi_probe_only_reports_kernel_registered_wireless_interfaces() {
+        let root = temp_root("wifi");
+        std::fs::create_dir(root.join("wlan0")).unwrap();
+        std::fs::create_dir(root.join("wlan0/wireless")).unwrap();
+        std::fs::create_dir(root.join("eth0")).unwrap();
+        assert_eq!(wifi_interfaces_in(&root).unwrap(), ["wlan0"], "[hardware-wifi-probe]");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn sound_and_battery_probes_distinguish_absent_from_unreadable() {
+        let sound = temp_root("sound");
+        std::fs::create_dir(sound.join("card0")).unwrap();
+        std::fs::create_dir(sound.join("card0/pcmC0D0p")).unwrap();
+        std::fs::create_dir(sound.join("card-not-a-number")).unwrap();
+        assert_eq!(sound_cards_in(&sound).unwrap(), ["card0"], "[hardware-sound-probe]");
+        std::fs::remove_dir_all(sound).unwrap();
+
+        let power = temp_root("power");
+        std::fs::create_dir(power.join("BAT0")).unwrap();
+        std::fs::write(power.join("BAT0/type"), "Battery\n").unwrap();
+        std::fs::create_dir(power.join("AC")).unwrap();
+        std::fs::write(power.join("AC/type"), "Mains\n").unwrap();
+        assert_eq!(batteries_in(&power).unwrap(), ["BAT0"], "[hardware-battery-probe]");
+        assert!(batteries_in(&power.join("missing")).is_err());
+        std::fs::remove_dir_all(power).unwrap();
+    }
+
+    #[test]
+    fn diagnostic_messages_do_not_call_missing_optional_hardware_a_failure() {
+        assert_eq!(
+            diagnostic_summary(Ok(Vec::new()), "No se detectó Wi-Fi (puede no aplicar)"),
+            "No se detectó Wi-Fi (puede no aplicar)"
+        );
+        assert_eq!(
+            diagnostic_summary(Err(std::io::Error::other("permission denied")), "ausente"),
+            "No se pudo comprobar en este sistema",
+            "[hardware-diagnostics-unknown-not-failure]"
+        );
+    }
+}
