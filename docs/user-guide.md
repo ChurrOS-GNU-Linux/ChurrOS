@@ -29,6 +29,10 @@ La disponibilidad de Wi-Fi, Bluetooth, gráficos, suspensión y otros dispositiv
 6. Reinicia cuando Calamares lo indique y retira la memoria USB cuando el equipo empiece a reiniciar.
 7. En el sistema instalado inicia sesión con la cuenta creada. El primer inicio no usa el autologin de la sesión Live.
 
+### ¿Necesito internet durante la instalación?
+
+Calamares **no descarga actualizaciones ni paquetes adicionales**, tengas o no conexión: copia el sistema incluido en la ISO. La red del Live puede servirte para otras tareas, pero conectarla no convierte esta instalación en una instalación en línea ni actualiza los paquetes. Después del primer inicio, con conexión a internet, actualiza desde **Ajustes → Actualizaciones** o con `sudo pacman -Syu`. Si instalas sin conexión, el sistema arranca con las versiones que venían en la ISO; actualízalo cuando tenga acceso a los repositorios. La implementación actual y sus módulos están descritos en la [referencia del instalador](installer.md).
+
 La edición server tiene un escritorio mínimo en el Live para ejecutar el instalador; el sistema instalado es de consola y no ofrece instalación por consola en esta versión. La edición i686 no incluye Calamares. Verifica las ediciones y arquitecturas disponibles en el [README](../README.md#ediciones) antes de descargar.
 
 ## Actualizar
