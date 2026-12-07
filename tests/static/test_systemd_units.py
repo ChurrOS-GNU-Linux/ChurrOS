@@ -579,6 +579,10 @@ class ServicesTest(unittest.TestCase):
                       "[xfce-locker-boot-test]")
         self.assertIn('check_xfce_locker(agent, report, uid)', source,
                       "[xfce-locker-boot-test]")
+        main = source[source.index("def main()") :]
+        self.assertLess(main.index("check_screen(vm, report, artifacts)"),
+                        main.index("check_xfce_locker(agent, report, uid)"),
+                        "[xfce-locker-capture-before-lock]")
 
     def test_live_enables_bluetooth(self):
         """Con bluez en la lista, la Live arranca bluetoothd.

@@ -658,14 +658,14 @@ def main() -> int:
             uid = check_session(agent, report, item.desktop, timeout)
             check_user_units(agent, report, uid, timeout)
             collect_memory_profile(agent, report, args.memory)
-            if item.desktop == "xfce":
-                check_xfce_locker(agent, report, uid)
             if item.desktop == "niri":
                 check_niri(agent, report, uid, timeout=min(timeout, 300))
         check_journal(agent, report, artifacts)
         if item and item.desktop:
             check_screen(vm, report, artifacts)
             collect_idle_memory_profile(agent, report, args.memory)
+            if item.desktop == "xfce":
+                check_xfce_locker(agent, report, uid)
         agent.close()
         completed = True
     except Exception as exc:  # noqa: BLE001 - cualquier error tiene que acabar en report.json
