@@ -16,6 +16,7 @@ Hay una [guía inicial de uso](user-guide.md) para probar, instalar, actualizar 
 | [Server](server.md) | Qué instala y qué activa la edición servidor, y qué tienes que configurar tú. |
 | [Login Greeter](login-greeter.md) | Pantalla de inicio de sesión (greetd + ReGreet): qué sesión arranca cada edición y dónde se configura. |
 | [Gráficos, GPU y laptops](hardware-graphics.md) | Drivers x86_64 incluidos, alcance de Vulkan/VA-API, límites de NVIDIA y diagnóstico en equipos reales. |
+| [Requisitos y compatibilidad comprobados](hardware-requirements.md) | Matriz por edición/arquitectura de arranques QEMU medidos y límites de lo que aún no está probado en equipos físicos. |
 
 Para preguntas y ayuda: [issues de GitHub](https://github.com/ChurrOS-GNU-Linux/ChurrOS/issues).
 
