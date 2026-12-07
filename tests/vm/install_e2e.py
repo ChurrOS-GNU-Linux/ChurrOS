@@ -24,8 +24,9 @@ suele ser de una ISO anterior (./churros test --upgrade instala la 1.5.7),
 con el bundle que build-churros-release.sh dejó en DIR/x86_64, firmado con la
 clave desechable de DIR/clave/e2e.key:
 - solo mientras dura la fase, download.churroslinux.org apunta a 127.0.0.1,
-  un servidor HTTPS del invitado (certificado propio, de confianza solo ahí)
-  sirve churros/x86_64/ y la clave pública fijada es la desechable;
+  un servidor HTTPS del invitado sirve churros/x86_64/. El certificado temporal
+  se pasa a curl mediante CURL_CA_BUNDLE para el healthcheck y el actualizador;
+  no se instala en el almacén global de confianza; la clave minisign es desechable;
 - si la versión del bundle no es mayor que la instalada (en main antes de
   cambiar VERSION), se reetiqueta como <instalada>.1 y se vuelve a firmar:
   churros-update-utils solo instala versiones más nuevas;
@@ -101,13 +102,14 @@ INSTALL_FAILED = "Installation failed"
 REREAD_WARNING = "Warning: airootfs.sfs checksum mismatch on first read"
 
 # Fase 3: el origen fijo de churros-update-utils, servido dentro del invitado.
-# p11-kit in the guest rejects RSA-PSS signatures for imported trust anchors.
-# Pin the temporary test certificate to RSA/SHA-256 with PKCS#1 v1.5 so
-# `trust anchor --store` works across OpenSSL versions.
+# The test uses a temporary self-signed HTTPS certificate. Pin its signature
+# to RSA/SHA-256 with PKCS#1 v1.5, and pass it to curl only through
+# CURL_CA_BUNDLE instead of importing it into the guest's global p11-kit store.
 TLS_CERT_SIGNATURE_OPTIONS = "-sha256 -sigopt rsa_padding_mode:pkcs1"
 
 OTA_HOST = "download.churroslinux.org"
 OTA_DIR = "/var/tmp/churros-e2e-ota"
+TEST_CA_BUNDLE = f"{OTA_DIR}/tls.crt"
 OTA_PATH = "churros/x86_64"
 OTA_MARK = "# churros-e2e"
 PUBKEY = "/usr/share/churros/churros-release.pubkey"
@@ -621,20 +623,18 @@ cp {OTA_DIR}/in/e2e.pub {PUBKEY}
 cd {OTA_DIR}
 openssl req -x509 -newkey rsa:2048 {TLS_CERT_SIGNATURE_OPTIONS} -nodes -days 2 -subj /CN={OTA_HOST} \\
     -addext subjectAltName=DNS:{OTA_HOST} -keyout tls.key -out tls.crt 2>/dev/null
-trust anchor --store tls.crt
-update-ca-trust
 echo '127.0.0.1 {OTA_HOST} {OTA_MARK}' >> /etc/hosts
 python3 serve.py www tls.crt tls.key >serve.log 2>&1 </dev/null &
 echo $! > serve.pid""", timeout=120)
     if code != 0:
         raise Stop("error", f"no se pudo montar el servidor de la prueba: {out[-300:]}")
-    ok, out = poll(agent, f"curl -fsS https://{OTA_HOST}/{OTA_PATH}/updates.json | grep -c '\"version\"'",
+    ok, out = poll(agent, f"CURL_CA_BUNDLE={TEST_CA_BUNDLE} curl -fsS https://{OTA_HOST}/{OTA_PATH}/updates.json | grep -c '\"version\"'",
                    lambda o: o.strip() == "1", 30, interval=2)
     if not report.check(f"{OTA_HOST} sirve el bundle desde el invitado", ok, out[-300:]):
         raise Stop("error", "el servidor HTTPS de la prueba no responde")
 
     started = time.monotonic()
-    code, out, err = agent.sh(f"timeout 1200 {UPDATER} 2>&1", timeout=1260)
+    code, out, err = agent.sh(f"CURL_CA_BUNDLE={TEST_CA_BUNDLE} timeout 1200 {UPDATER} 2>&1", timeout=1260)
     report.facts["update_seconds"] = round(time.monotonic() - started)
     (artifacts / "actualizacion.txt").write_text(out + err)
     problems = update_problems(code, out + err, version)
@@ -657,13 +657,12 @@ echo "PUBKEY $(sha256sum < {PUBKEY} | cut -d" " -f1)"
     report.check("la clave pública vuelve a ser la oficial", f"PUBKEY {pubkey_sha}" in out, out[-200:])
 
     guest_sh(agent, f"""kill "$(cat {OTA_DIR}/serve.pid)" 2>/dev/null
-trust anchor --remove {OTA_DIR}/tls.crt
-update-ca-trust
 sed -i '/ {OTA_MARK}$/d' /etc/hosts
 rm -rf {OTA_DIR}""", timeout=60)
-    _, out = guest_sh(agent, f"grep -c '{OTA_MARK}' /etc/hosts; trust list | grep -c '{OTA_HOST}'; "
+    _, out = guest_sh(agent, f"grep -c '{OTA_MARK}' /etc/hosts; test ! -e {OTA_DIR} && echo NO_OTA_TMP; "
                              f"test -e {OTA_DIR} && echo QUEDA; pgrep -f '[s]erve.py www' >/dev/null && echo SIRVE; true")
-    report.check("la prueba no deja servidor, certificado ni /etc/hosts cambiados", out.split() == ["0", "0"], out)
+    report.check("la prueba no deja servidor, CA temporal ni /etc/hosts cambiados",
+                 out.split() == ["0", "NO_OTA_TMP"], out)
     if problems:
         raise Stop("fallo-actualizacion", "; ".join(problems))
     return version
