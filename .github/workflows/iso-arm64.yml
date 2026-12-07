@@ -65,10 +65,7 @@ jobs:
       # instalación en disco ni compatibilidad con una placa Raspberry Pi.
       - name: Boot aarch64 ISO in QEMU UEFI (system only)
         timeout-minutes: 20
-        run: |
-          python3 tests/vm/boot_smoke.py out/*.iso --edition niri \\
-            --firmware uefi --gpu plain --headless-system-only \\
-            --artifacts out/reports/boot-uefi-system
+        run: python3 tests/vm/boot_smoke.py out/*.iso --edition niri --firmware uefi --gpu plain --headless-system-only --artifacts out/reports/boot-uefi-system
 
       - name: Upload reports
         if: always()
