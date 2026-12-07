@@ -14,7 +14,7 @@ class ServerRecoveryDocs(unittest.TestCase):
                         "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub"):
             self.assertIn(command, doc, f"[server-recovery-command] falta {command}")
         ssh_recovery = doc.split("### 2. Revisa el listener, el servicio y los registros", 1)[1].split("### 3.", 1)[0]
-        self.assertIn("sudo sshd -t\nsudo systemctl restart sshd", ssh_recovery,
+        self.assertIn("sudo sshd -t && sudo systemctl restart sshd", ssh_recovery,
                       "[server-recovery-sshd-config-before-restart]")
         self.assertIn("todavía requieren validación en una instalación Server real", doc,
                       "[server-recovery-honest-validation]")

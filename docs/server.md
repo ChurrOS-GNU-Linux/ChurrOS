@@ -172,8 +172,7 @@ Busca `sshd` escuchando en el puerto 22 y una regla `22/tcp ALLOW`. En `journalc
 Si SSH no está activo, valida primero la configuración, luego inicia o reinicia solo ese servicio desde la consola local:
 
 ```sh
-sudo sshd -t
-sudo systemctl restart sshd
+sudo sshd -t && sudo systemctl restart sshd
 sudo systemctl status sshd --no-pager
 ```
 

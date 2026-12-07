@@ -1,10 +1,10 @@
 [[mutation]]
 name = "Server recovery docs: omite comprobar configuración de sshd antes de reiniciar"
 file = "docs/server.md"
-find = "sudo sshd -t"
+find = "sudo sshd -t && sudo systemctl restart sshd"
 replace = "sudo systemctl restart sshd"
 caught_by = "python3 -m unittest tests.static.test_server_recovery_docs.ServerRecoveryDocs.test_recovery_steps_are_read_only_first_and_never_disable_access_controls"
-expect = "[server-recovery-command]"
+expect = "[server-recovery-sshd-config-before-restart]"
 why = "La guía debe exigir que se valide la configuración con sshd -t antes de reiniciar el daemon, para no perder el acceso por un error de sintaxis."
 
 [[mutation]]
