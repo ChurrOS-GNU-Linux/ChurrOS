@@ -195,8 +195,11 @@ Revisa su salida: suele ser un paquete que ya no existe en los repositorios, una
 | `rust.yml` | imagen del `Containerfile` x86_64 y `menci/archlinuxarm` en runner ARM64 | push a `main`, PR, semanal y manual | Build, tests, clippy, GUI smoke/tour y tests de paquetes/configuración; las mutaciones del contenedor corren fuera de PR |
 | `iso.yml` | `ubuntu-latest`, contenedor de build | diaria en `main` y manual | Construye y audita ISO x86_64 y arranca el Live en QEMU; guarda artefactos temporales |
 | `iso-arm64.yml` | `ubuntu-24.04-arm`, `Containerfile.aarch64` | diaria en `main` y manual | Construye y audita ISO ARM64; no comprueba arranque ni instalación |
+| `pi-lite.yml` | `ubuntu-24.04-arm`, `Containerfile.aarch64` | solo manual | Construye y audita Pi Lite experimental; sube ISO temporal durante 3 días, no la arranca ni publica release |
 | `visual-qa-classify.yml` | `ubuntu-latest` | pull requests | Clasifica diffs de interfaz; no es prueba visual ni check bloqueante |
 
 Las apps GTK no se compilan directamente en `ubuntu-latest`: requieren bibliotecas GTK recientes, por eso `rust.yml` usa el contenedor Arch para compilar y probar el workspace. El workflow ISO x86_64 también construye en contenedor, pero es nightly/manual, no parte de la CI de PR.
 
 La compilación ARM64 corre en un runner arm64 nativo y no con `cargo check --target aarch64-unknown-linux-gnu` desde x86_64, porque glib-sys y gtk4-sys buscan con pkg-config las bibliotecas de aarch64.
+
+El workflow manual de Pi Lite se puede iniciar desde Actions con **Pi Lite experimental ISO**. Usa el runner ARM nativo y el comando `./churros build --container --arch arm64 --edition pi`, luego audita la ISO con `--edition pi`. El artefacto y el informe se conservan tres días. Un build/audit exitoso valida el contenido empaquetado, no que arranque en Raspberry Pi ni que haya soporte estable; no publica una release.
