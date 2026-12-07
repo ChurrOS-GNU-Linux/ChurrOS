@@ -30,17 +30,41 @@ class DownloadMonitorTest(unittest.TestCase):
             ("SHA256SUMS-1.6", "SHA256SUMS-1.6.minisig"),
             "[download-monitor-latest-signed-manifest]",
         )
-        with self.assertRaises(monitor.MonitorError) as caught:
+        with self.assertRaises(monitor.MonitorError, msg="[download-monitor-no-silent-version-downgrade]") as caught:
             monitor.latest_manifest_name(names | {"SHA256SUMS-1.7"})
         self.assertEqual(caught.exception.category, "manifest",
                          "[download-monitor-no-silent-version-downgrade]")
 
-    def test_index_parser_extracts_only_link_names(self):
+    def test_index_parser_retains_and_validates_the_exact_published_url(self):
         parser = monitor.Links()
         parser.feed('<a href="../">parent</a><a href="ChurrOS-1.6-niri-x86_64.iso">ISO</a>')
         self.assertIn("ChurrOS-1.6-niri-x86_64.iso", parser.names)
         self.assertNotIn("parent", parser.names)
-        self.assertEqual(len(parser.names), 2)
+        self.assertTrue(parser.links_to("ChurrOS-1.6-niri-x86_64.iso"),
+                        "[download-monitor-index-exact-target]")
+        nested = monitor.Links()
+        nested.feed('<a href="missing/ChurrOS-1.6-niri-x86_64.iso">ISO</a>')
+        self.assertFalse(nested.links_to("ChurrOS-1.6-niri-x86_64.iso"),
+                         "[download-monitor-index-exact-target]")
+
+    def test_redirect_handler_blocks_external_and_plain_http_before_following(self):
+        handler = monitor.OfficialRedirectHandler()
+        request = monitor.Request("https://download.churroslinux.org/SHA256SUMS-1.6")
+        for target in ("https://evil.example/file", "http://download.churroslinux.org/file",
+                       "https://download.churroslinux.org:444/file"):
+            with self.subTest(target=target):
+                with self.assertRaises(monitor.MonitorError,
+                                       msg="[download-monitor-redirect-before-request]"):
+                    handler.redirect_request(request, None, 302, "Found", {}, target)
+        allowed = handler.redirect_request(request, None, 302, "Found", {},
+                                           "https://download.churroslinux.org/new/SHA256SUMS-1.6")
+        self.assertEqual(allowed.full_url, "https://download.churroslinux.org/new/SHA256SUMS-1.6")
+
+    def test_content_length_detects_clean_truncation(self):
+        with self.assertRaises(ConnectionError, msg="[download-monitor-content-length]"):
+            monitor.check_content_length(10, "100", "https://download.churroslinux.org/file.iso")
+        monitor.check_content_length(10, None, "https://download.churroslinux.org/chunked.iso")
+        monitor.check_content_length(10, "10", "https://download.churroslinux.org/file.iso")
 
     def test_manifest_parser_accepts_iso_entries_and_rejects_unsafe_paths(self):
         parsed = monitor.parse_manifest(
@@ -66,14 +90,15 @@ class DownloadMonitorTest(unittest.TestCase):
         self.assertEqual(monitor.verify_file_digest("https://invalid.example/iso", expected, lambda _url: next(results)),
                          (expected, 10), "[download-monitor-retry-transient-mismatch]")
         results = iter([("b" * 64, 10), ("c" * 64, 10)])
-        with self.assertRaises(monitor.MonitorError) as caught:
+        with self.assertRaises(monitor.MonitorError, msg="[download-monitor-reproducible-mismatch]") as caught:
             monitor.verify_file_digest("https://invalid.example/iso", expected, lambda _url: next(results))
         self.assertEqual(caught.exception.category, "integrity", "[download-monitor-reproducible-mismatch]")
 
     def test_incomplete_http_transfer_retries_instead_of_reporting_bad_iso_hash(self):
         class Response:
-            def __init__(self, chunks):
+            def __init__(self, chunks, headers=None):
                 self.chunks = iter(chunks)
+                self.headers = headers or {}
             def __enter__(self):
                 return self
             def __exit__(self, *_args):
@@ -88,9 +113,9 @@ class DownloadMonitorTest(unittest.TestCase):
 
         responses = iter([
             Response([http.client.IncompleteRead(b"truncated", 10)]),
-            Response([b"complete", b""]),
+            Response([b"complete", b""], {"Content-Length": "8"}),
         ])
-        with patch.object(monitor, "urlopen", side_effect=lambda *_a, **_k: next(responses)):
+        with patch.object(monitor, "open_official", side_effect=lambda *_a, **_k: next(responses)):
             actual, size = monitor.download_sha256("https://download.churroslinux.org/example.iso")
         self.assertEqual((actual, size), (hashlib.sha256(b"complete").hexdigest(), 8),
                          "[download-monitor-incomplete-transfer-retry]")
@@ -118,8 +143,27 @@ class DownloadMonitorTest(unittest.TestCase):
                         "[download-monitor-signature-before-download]")
         self.assertIn("def download_sha256(url: str)", source,
                       "[download-monitor-streaming-download]")
-        self.assertIn("set(entries) - links.names", source,
+        self.assertIn("links.links_to(filename)", source,
                       "[download-monitor-index-crosscheck]")
+        self.assertIn("def check_content_length(", source,
+                      "[download-monitor-content-length]")
+        self.assertIn("check_content_length(len(body), response.headers.get(\"Content-Length\"), url)", source,
+                      "[download-monitor-content-length]")
+        self.assertIn("check_content_length(size, response.headers.get(\"Content-Length\"), url)", source,
+                      "[download-monitor-content-length]")
+        self.assertIn("class OfficialRedirectHandler(HTTPRedirectHandler)", source,
+                      "[download-monitor-redirect-before-request]")
+        self.assertIn("and target.port in (None, 443)", source,
+                      "[download-monitor-redirect-before-request]")
+        self.assertIn("raise MonitorError(\"integrity\", f\"redirección HTTP bloqueada antes de solicitarla", source,
+                      "[download-monitor-redirect-before-request]")
+
+    def test_documentation_never_falls_back_to_an_older_manifest(self):
+        doc = (ROOT / "docs/download-monitor.md").read_text(encoding="utf-8")
+        self.assertIn("versionado de mayor versión", doc,
+                      "[download-monitor-doc-newest-manifest]")
+        self.assertIn("falla en vez de usar una anterior", doc,
+                      "[download-monitor-doc-newest-manifest]")
 
     def test_download_monitor_is_read_only_and_does_not_upload_iso_files(self):
         workflow = (ROOT / ".github/workflows/download-monitor.yml").read_text(encoding="utf-8")

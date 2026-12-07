@@ -15,7 +15,7 @@ import tempfile
 import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, unquote, urljoin, urlparse
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 BASE_URL = "https://download.churroslinux.org/"
 PUBLIC_KEY = Path("archiso/airootfs/usr/share/churros/churros-release.pubkey")
@@ -38,6 +38,7 @@ class Links(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.names: set[str] = set()
+        self.targets: dict[str, set[str]] = {}
 
     def handle_starttag(self, tag, attrs):
         if tag.lower() != "a":
@@ -45,9 +46,50 @@ class Links(HTMLParser):
         href = dict(attrs).get("href")
         if not href:
             return
-        name = unquote(Path(urlparse(href).path).name)
+        resolved = urljoin(BASE_URL, href)
+        name = unquote(Path(urlparse(resolved).path).name)
         if name:
             self.names.add(name)
+            self.targets.setdefault(name, set()).add(resolved)
+
+    def links_to(self, filename: str) -> bool:
+        expected = urljoin(BASE_URL, quote(filename))
+        return self.targets.get(filename) == {expected}
+
+
+def is_official_https_url(url: str) -> bool:
+    try:
+        target = urlparse(url)
+        return (target.scheme == "https"
+                and target.hostname == urlparse(BASE_URL).hostname
+                and target.port in (None, 443))
+    except ValueError:
+        return False
+
+
+class OfficialRedirectHandler(HTTPRedirectHandler):
+    """Reject an off-host or non-HTTPS redirect before urllib sends it."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target_url = urljoin(req.full_url, newurl)
+        if not is_official_https_url(target_url):
+            raise MonitorError("integrity", f"redirección HTTP bloqueada antes de solicitarla: {target_url}")
+        return super().redirect_request(req, fp, code, msg, headers, target_url)
+
+
+def open_official(request: Request, timeout: int):
+    opener = build_opener(OfficialRedirectHandler())
+    return opener.open(request, timeout=timeout)
+
+
+def check_content_length(received: int, declared: str | None, url: str) -> None:
+    if declared is None:
+        return
+    try:
+        expected = int(declared)
+    except ValueError as exc:
+        raise ConnectionError(f"Content-Length inválido para {url}") from exc
+    if expected < 0 or received != expected:
+        raise ConnectionError(f"transferencia incompleta: {received} de {expected} bytes en {url}")
 
 
 def latest_manifest_name(names: set[str]) -> tuple[str, str]:
@@ -102,13 +144,13 @@ def fetch_bytes(url: str, max_bytes: int = MAX_METADATA) -> bytes:
     for attempt in range(1, RETRIES + 1):
         try:
             req = Request(url, headers={"User-Agent": USER_AGENT, "Accept-Encoding": "identity"})
-            with urlopen(req, timeout=60) as response:
-                final = urlparse(response.geturl())
-                if final.scheme != "https" or final.hostname != urlparse(BASE_URL).hostname:
+            with open_official(req, timeout=60) as response:
+                if not is_official_https_url(response.geturl()):
                     raise MonitorError("manifest", f"redirección fuera del host oficial: {response.geturl()}")
                 body = response.read(max_bytes + 1)
                 if len(body) > max_bytes:
                     raise MonitorError("manifest", f"metadatos demasiado grandes: {url}")
+                check_content_length(len(body), response.headers.get("Content-Length"), url)
                 return body
         except MonitorError:
             raise
@@ -149,11 +191,12 @@ def download_sha256(url: str) -> tuple[str, int]:
     for attempt in range(1, RETRIES + 1):
         try:
             req = Request(url, headers={"User-Agent": USER_AGENT, "Accept-Encoding": "identity"})
-            with urlopen(req, timeout=90) as response:
-                final = urlparse(response.geturl())
-                if final.scheme != "https" or final.hostname != urlparse(BASE_URL).hostname:
+            with open_official(req, timeout=90) as response:
+                if not is_official_https_url(response.geturl()):
                     raise MonitorError("integrity", f"redirección fuera del host oficial: {response.geturl()}")
-                return sha256_chunks(iter(lambda: response.read(1024 * 1024), b""))
+                digest, size = sha256_chunks(iter(lambda: response.read(1024 * 1024), b""))
+                check_content_length(size, response.headers.get("Content-Length"), url)
+                return digest, size
         except MonitorError:
             raise
         except HTTPError as exc:
@@ -205,11 +248,13 @@ def main() -> int:
         verify_signature(manifest, signature, PUBLIC_KEY)
         summary.append("- Firma minisign válida con la clave pública incluida en el repositorio.")
         entries = parse_manifest(manifest.decode("ascii"))
-        missing = sorted(set(entries) - links.names)
+        missing = sorted(filename for filename in entries if not links.links_to(filename))
         if missing:
-            raise MonitorError("availability", "el índice no enlaza todos los ISO del manifiesto: " + ", ".join(missing))
+            raise MonitorError("availability", "el índice no enlaza cada ISO en su URL oficial esperada: " + ", ".join(missing))
         for filename, expected in sorted(entries.items()):
-            url = urljoin(BASE_URL, quote(filename))
+            # Use the exact target found in the published index, after requiring it
+            # to match the canonical official URL for this filename.
+            url = next(iter(links.targets[filename]))
             try:
                 actual, size = verify_file_digest(url, expected)
             except MonitorError as exc:

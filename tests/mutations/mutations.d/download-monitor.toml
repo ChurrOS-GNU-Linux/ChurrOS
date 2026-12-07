@@ -19,7 +19,7 @@ why = "El monitor no debe aceptar hashes manipulables en un manifiesto sin compr
 [[mutation]]
 name = "monitor: deja de comprobar que el índice publique los ISO del manifiesto"
 file = "scripts/monitor_downloads.py"
-find = "        missing = sorted(set(entries) - links.names)"
+find = "        missing = sorted(filename for filename in entries if not links.links_to(filename))"
 replace = "        missing = []"
 caught_by = "python3 -m unittest tests.static.test_download_monitor.DownloadMonitorTest.test_download_monitor_verifies_signature_before_streaming_iso"
 expect = "[download-monitor-index-crosscheck]"
@@ -37,10 +37,35 @@ why = "Una lectura CDN/caché transitoria no debe ocultar un checksum estable in
 [[mutation]]
 name = "monitor: cuenta una transferencia HTTP truncada como checksum del ISO"
 file = "scripts/monitor_downloads.py"
-find = '''        except (URLError, TimeoutError, socket.timeout, http.client.HTTPException, OSError) as exc:
-            last_error = f"{type(exc).__name__} durante la descarga de {url}: {exc}"'''
-replace = '''        except (URLError, TimeoutError, socket.timeout, OSError) as exc:
-            last_error = f"{type(exc).__name__} durante la descarga de {url}: {exc}"'''
-caught_by = "python3 -m unittest tests.static.test_download_monitor.DownloadMonitorTest.test_incomplete_http_transfer_retries_instead_of_reporting_bad_iso_hash"
-expect = "[download-monitor-incomplete-transfer-retry]"
-why = "Una transferencia incompleta debe reintentarse y clasificarse como disponibilidad, no tratar los bytes truncados como una suma íntegra ni dejar la excepción sin manejar."
+find = '''    if expected < 0 or received != expected:'''
+replace = '''    if False:'''
+caught_by = "python3 -m unittest tests.static.test_download_monitor.DownloadMonitorTest.test_content_length_detects_clean_truncation"
+expect = "[download-monitor-content-length]"
+why = "Una descarga que termina limpiamente antes del Content-Length debe ser disponibilidad/transferencia interrumpida, no un hash completo."
+
+[[mutation]]
+name = "monitor: sigue una redirección a un servidor externo antes de validar el host"
+file = "scripts/monitor_downloads.py"
+find = '''        if not is_official_https_url(target_url):'''
+replace = '''        if False:'''
+caught_by = "python3 -m unittest tests.static.test_download_monitor.DownloadMonitorTest.test_redirect_handler_blocks_external_and_plain_http_before_following"
+expect = "[download-monitor-redirect-before-request]"
+why = "El monitor debe rechazar el destino externo dentro del redirect handler antes de hacer la petición al nuevo host."
+
+[[mutation]]
+name = "monitor: acepta cualquier enlace con basename ISO aunque apunte a otro recurso"
+file = "scripts/monitor_downloads.py"
+find = '''        return self.targets.get(filename) == {expected}'''
+replace = '''        return bool(self.targets.get(filename))'''
+caught_by = "python3 -m unittest tests.static.test_download_monitor.DownloadMonitorTest.test_index_parser_retains_and_validates_the_exact_published_url"
+expect = "[download-monitor-index-exact-target]"
+why = "No debe bastar con que el enlace contenga el nombre correcto: tiene que resolver a la URL canónica del ISO que se valida."
+
+[[mutation]]
+name = "monitor docs: imply fallback to an older signed manifest"
+file = "docs/download-monitor.md"
+find = "falla en vez de usar una anterior"
+replace = "usa una anterior firmada"
+caught_by = "python3 -m unittest tests.static.test_download_monitor.DownloadMonitorTest.test_documentation_never_falls_back_to_an_older_manifest"
+expect = "[download-monitor-doc-newest-manifest]"
+why = "La documentación debe dejar claro que falta de firma en la versión más reciente es alerta y nunca causa downgrade silencioso."

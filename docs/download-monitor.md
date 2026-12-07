@@ -4,7 +4,7 @@ El workflow [Public ISO download monitor](../.github/workflows/download-monitor.
 
 ## Qué verifica
 
-1. Lee el índice de `https://download.churroslinux.org/` y escoge el manifiesto versionado más reciente que tenga su firma `.minisig`.
+1. Lee el índice de `https://download.churroslinux.org/`, elige el manifiesto versionado de mayor versión y exige su `.minisig` correspondiente; si falta esa firma, el monitor falla en vez de usar una anterior.
 2. Verifica esa firma con `minisign` y la clave pública versionada en `archiso/airootfs/usr/share/churros/churros-release.pubkey` **antes de confiar en los hashes**.
 3. Comprueba que el índice enlace cada archivo ISO declarado.
 4. Descarga cada ISO en streaming, calcula SHA-256 sin guardarla en disco y compara el resultado con el manifiesto firmado. El flujo actual consume aproximadamente el tamaño total de las ISO publicadas; se programa mensualmente para no generar una descarga de varios gigabytes cada día.
