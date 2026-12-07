@@ -1,0 +1,26 @@
+[[mutation]]
+name = "e2e OTA: certificate is not scoped to curl requests"
+file = "tests/vm/install_e2e.py"
+find = "CURL_CA_BUNDLE={TEST_CA_BUNDLE} curl"
+replace = "curl"
+caught_by = "python3 -m unittest tests.static.test_install_e2e.UpgradeTls"
+expect = "[e2e-tls-request-local-ca]"
+why = "The temporary local TLS certificate must be trusted only for the QEMU test server, without changing the system's global trust store."
+
+[[mutation]]
+name = "e2e OTA: updater no longer receives the ephemeral test CA"
+file = "tests/vm/install_e2e.py"
+find = "CURL_CA_BUNDLE={TEST_CA_BUNDLE} timeout 1200"
+replace = "timeout 1200"
+caught_by = "python3 -m unittest tests.static.test_install_e2e.UpgradeTls"
+expect = "[e2e-tls-updater-local-ca]"
+why = "The actual older updater must trust the ephemeral HTTPS source for this test, while production defaults remain unchanged."
+
+[[mutation]]
+name = "e2e OTA: imports the ephemeral TLS certificate into the guest system-wide"
+file = "tests/vm/install_e2e.py"
+find = "CURL_CA_BUNDLE={TEST_CA_BUNDLE} curl"
+replace = "trust anchor --store tls.crt\nCURL_CA_BUNDLE={TEST_CA_BUNDLE} curl"
+caught_by = "python3 -m unittest tests.static.test_install_e2e.UpgradeTls"
+expect = "[e2e-tls-no-global-trust-store]"
+why = "The local server certificate must not alter global CA trust in the temporary guest or persist as test debris."
