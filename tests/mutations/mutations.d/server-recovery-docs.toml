@@ -1,0 +1,17 @@
+[[mutation]]
+name = "Server recovery docs: omite comprobar configuración de sshd antes de reiniciar"
+file = "docs/server.md"
+find = "sudo sshd -t"
+replace = "sudo systemctl restart sshd"
+caught_by = "python3 -m unittest tests.static.test_server_recovery_docs.ServerRecoveryDocs.test_recovery_steps_are_read_only_first_and_never_disable_access_controls"
+expect = "[server-recovery-command]"
+why = "La guía debe exigir que se valide la configuración con sshd -t antes de reiniciar el daemon, para no perder el acceso por un error de sintaxis."
+
+[[mutation]]
+name = "Server recovery docs: recomienda abrir el firewall sin límite"
+file = "docs/server.md"
+find = "No abras todos los puertos ni desactives UFW por SSH"
+replace = "Abre todos los puertos para solucionar SSH"
+caught_by = "python3 -m unittest tests.static.test_server_recovery_docs.ServerRecoveryDocs.test_recovery_steps_are_read_only_first_and_never_disable_access_controls"
+expect = "[server-recovery-no-disable-firewall]"
+why = "No debe recomendarse una política de firewall indiscriminada ni una acción que pueda cortar el acceso remoto."
