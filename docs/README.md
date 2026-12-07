@@ -16,6 +16,7 @@ Hay una [guía inicial de uso](user-guide.md) para probar, instalar, actualizar 
 | [Server](server.md) | Qué instala y qué activa la edición servidor, y qué tienes que configurar tú. |
 | [Login Greeter](login-greeter.md) | Pantalla de inicio de sesión (greetd + ReGreet): qué sesión arranca cada edición y dónde se configura. |
 | [Gráficos, GPU y laptops](hardware-graphics.md) | Drivers x86_64 incluidos, alcance de Vulkan/VA-API, límites de NVIDIA y diagnóstico en equipos reales. |
+| [Requisitos y compatibilidad comprobados](hardware-requirements.md) | Matriz por edición/arquitectura de arranques QEMU medidos y límites de lo que aún no está probado en equipos físicos. |
 
 Para preguntas y ayuda: [issues de GitHub](https://github.com/ChurrOS-GNU-Linux/ChurrOS/issues).
 
@@ -62,6 +63,7 @@ Para preguntas y ayuda: [issues de GitHub](https://github.com/ChurrOS-GNU-Linux/
 | [Principios](principios.md) | Principios ordenados, regla para programas nuevos y proceso de decisión. |
 | [Roadmap](roadmap.md) | Estado actual y objetivos pendientes. |
 | [Release](release.md) | Proceso de publicación, canales actuales y límites de integridad/firma. |
+| [Monitor de descargas](download-monitor.md) | Revisión mensual de solo lectura del índice público, firma del manifiesto y SHA-256 íntegro de cada ISO. |
 | [Licencias](licencias.md) | Licencia del código, componentes de terceros e inventario de arte. |
 | [Devlog](devlog.md) | Registro cronológico del desarrollo. |
 | [Código de conducta](../CODE_OF_CONDUCT.md) | Normas de convivencia y cómo reportar un incidente. |

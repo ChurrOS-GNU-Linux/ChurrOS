@@ -201,6 +201,8 @@ Las licencias de cada componente están en [Licencias](licencias.md).
 
 ## Distribución y mirrors
 
+El workflow mensual [Public ISO download monitor](download-monitor.md) revisa el índice oficial, valida la firma minisign del manifiesto versionado y calcula en streaming los SHA-256 completos de las ISO publicadas. Es de solo lectura y no sube ni reemplaza archivos; su responsable y respuesta a alertas están descritos en el documento del monitor.
+
 Canales actuales:
 
 | Canal | Contenido | Versiones |

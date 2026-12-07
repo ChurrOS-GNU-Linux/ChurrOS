@@ -1,0 +1,35 @@
+[[mutation]]
+name = "monitor: permite bajar a un manifiesto anterior si el último no tiene firma"
+file = "scripts/monitor_downloads.py"
+find = "    if signature not in names:"
+replace = "    if False:"
+caught_by = "python3 -m unittest tests.static.test_download_monitor.DownloadMonitorTest.test_latest_version_requires_matching_signature"
+expect = "[download-monitor-no-silent-version-downgrade]"
+why = "Si falta la firma del manifiesto de la release más reciente, el monitor no debe ignorarla y reportar como sano un release anterior."
+
+[[mutation]]
+name = "monitor: omite verificar la firma del manifiesto"
+file = "scripts/monitor_downloads.py"
+find = "        verify_signature(manifest, signature, PUBLIC_KEY)"
+replace = "        # la mutación omite la autenticación del manifiesto"
+caught_by = "python3 -m unittest tests.static.test_download_monitor.DownloadMonitorTest.test_download_monitor_verifies_signature_before_streaming_iso"
+expect = "[download-monitor-signature]"
+why = "El monitor no debe aceptar hashes manipulables en un manifiesto sin comprobar la firma contra la clave versionada."
+
+[[mutation]]
+name = "monitor: deja de comprobar que el índice publique los ISO del manifiesto"
+file = "scripts/monitor_downloads.py"
+find = "        missing = sorted(set(entries) - links.names)"
+replace = "        missing = []"
+caught_by = "python3 -m unittest tests.static.test_download_monitor.DownloadMonitorTest.test_download_monitor_verifies_signature_before_streaming_iso"
+expect = "[download-monitor-index-crosscheck]"
+why = "Un checksum presente pero sin enlace público en el índice no satisface la comprobación de disponibilidad de las ISO declaradas."
+
+[[mutation]]
+name = "monitor: no repite una suma que no coincide en la primera lectura"
+file = "scripts/monitor_downloads.py"
+find = "    if retry_hash != expected:"
+replace = "    if False:"
+caught_by = "python3 -m unittest tests.static.test_download_monitor.DownloadMonitorTest.test_one_mismatched_read_is_retried_and_a_second_stable_mismatch_is_integrity"
+expect = "[download-monitor-reproducible-mismatch]"
+why = "Una lectura CDN/caché transitoria no debe ocultar un checksum estable incorrecto, ni el job debe reportar el artefacto como sano tras una sola respuesta errónea."
