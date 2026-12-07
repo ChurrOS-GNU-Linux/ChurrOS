@@ -19,6 +19,30 @@ Esta guía ayuda a probar, instalar, actualizar y recuperar ChurrOS. Las instruc
 
 La disponibilidad de Wi-Fi, Bluetooth, gráficos, suspensión y otros dispositivos depende del hardware; una prueba en una máquina virtual no confirma su funcionamiento en tu equipo.
 
+## Usar el escritorio
+
+### Abrir aplicaciones y moverte
+
+- **Niri + Noctalia:** `Super` es la tecla Windows (o Command, según el teclado). `Super + Space` abre el lanzador de Noctalia; `Super + Shift + Space` abre el lanzador alternativo Fuzzel; `Super + Return` abre Foot; `Super + E` abre Archivos (Thunar). `Super + Flechas` mueve el foco; `Super + Shift + Flechas` mueve ventanas/columnas. `Super + Shift + /` muestra los atajos configurados. La [guía de atajos del Tour](churros-tour.md) y la [configuración del escritorio](desktop-config.md) describen la edición.
+- **XFCE:** abre el menú de aplicaciones desde el panel inferior. El atajo `Super + T` abre la terminal; `Super + E` abre Archivos; `Super + L` solicita bloquear la sesión.
+- **Raspberry Pi Lite e i686:** son experimentales y sus funciones no tienen el mismo alcance que Niri/XFCE; consulta [Ediciones](../README.md#ediciones). La edición Server instalada no incluye escritorio.
+
+### Conectividad, audio y pantalla
+
+En Niri o XFCE puedes abrir **Ajustes** y elegir **Conectividad**, **Audio**, **Pantalla** o **Energía**. La página de Conectividad lista los dispositivos que detecta NetworkManager/Bluetooth; activa Wi-Fi, elige una red y, si está protegida, completa la solicitud de credencial en la ventana. Audio permite escoger la salida o el micrófono y cambiar volumen/silencio. Pantalla cambia los ajustes que exponga el hardware y Energía muestra los perfiles disponibles. Si no aparece un adaptador o no hay cambio de estado, guarda el modelo del equipo y los logs; no interpretes la ausencia de un dispositivo opcional como un fallo confirmado. Los detalles de la app están en [Ajustes](preferences.md#árbol-de-páginas).
+
+La compatibilidad con tarjetas Wi-Fi, Bluetooth, audio, monitores externos, brillo, suspensión y firmware **no se ha verificado en todos los equipos físicos**. No uses resultados de QEMU como prueba de que esos dispositivos funcionarán en tu computadora.
+
+### Cuenta y pantalla de inicio de sesión
+
+La cuenta normal se crea en Calamares. En **Ajustes → Usuarios y Login** puedes revisar el nombre de la sesión, cambiar la opción de inicio automático si está disponible y abrir las opciones visuales de la pantalla de login. Esa pantalla **no crea usuarios ni cambia contraseñas**. No actives inicio automático en un equipo compartido o expuesto a otras personas; para Server, sigue la sección de [SSH y consola](server.md#conectarse-tras-instalar).
+
+### Configuración y copias
+
+Ajustes conserva preferencias y ofrece herramientas de copia/restauración de configuraciones, pero eso no sustituye un respaldo de documentos y proyectos. Antes de importar o restablecer configuración, revisa el archivo y confirma qué opciones se van a reemplazar; conserva una copia externa de tus archivos personales.
+
+Las opciones de las apps dependen de la edición y de la sesión activa: por ejemplo, los controles del shell Niri usan Noctalia por defecto y algunas páginas avanzadas solo aparecen en Niri. El índice funcional está en [Apps](apps.md) y [Ajustes](preferences.md).
+
 ## Instalar desde Calamares
 
 1. Conecta la alimentación si es un portátil y respalda los archivos importantes.
@@ -28,6 +52,10 @@ La disponibilidad de Wi-Fi, Bluetooth, gráficos, suspensión y otros dispositiv
 5. Espera a que finalice la copia y la configuración. Si aparece un error, conserva el texto o una foto de la pantalla antes de reiniciar.
 6. Reinicia cuando Calamares lo indique y retira la memoria USB cuando el equipo empiece a reiniciar.
 7. En el sistema instalado inicia sesión con la cuenta creada. El primer inicio no usa el autologin de la sesión Live.
+
+### ¿Necesito internet durante la instalación?
+
+Calamares **no descarga actualizaciones ni paquetes adicionales**, tengas o no conexión: copia el sistema incluido en la ISO. La red del Live puede servirte para otras tareas, pero conectarla no convierte esta instalación en una instalación en línea ni actualiza los paquetes. Después del primer inicio, con conexión a internet, actualiza desde **Ajustes → Actualizaciones** o con `sudo pacman -Syu`. Si instalas sin conexión, el sistema arranca con las versiones que venían en la ISO; actualízalo cuando tenga acceso a los repositorios. La implementación actual y sus módulos están descritos en la [referencia del instalador](installer.md).
 
 La edición server tiene un escritorio mínimo en el Live para ejecutar el instalador; el sistema instalado es de consola y no ofrece instalación por consola en esta versión. La edición i686 no incluye Calamares. Verifica las ediciones y arquitecturas disponibles en el [README](../README.md#ediciones) antes de descargar.
 
