@@ -1,0 +1,8 @@
+[[mutation]]
+name = "e2e: deja que OpenSSL use la firma RSA predeterminada no interoperable con p11-kit"
+file = "tests/vm/install_e2e.py"
+find = 'TLS_CERT_SIGNATURE_OPTIONS = "-sha256 -sigopt rsa_padding_mode:pkcs1"'
+replace = 'TLS_CERT_SIGNATURE_OPTIONS = ""'
+caught_by = "python3 -m unittest tests.static.test_install_e2e.UpgradeTls"
+expect = "[e2e-tls-signature-options]"
+why = "La actualización OTA de la nightly falla al registrar el certificado temporal en p11-kit: Unsupported signature algorithm."

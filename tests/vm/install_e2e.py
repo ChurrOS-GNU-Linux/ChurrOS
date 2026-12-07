@@ -101,6 +101,11 @@ INSTALL_FAILED = "Installation failed"
 REREAD_WARNING = "Warning: airootfs.sfs checksum mismatch on first read"
 
 # Fase 3: el origen fijo de churros-update-utils, servido dentro del invitado.
+# p11-kit in the guest rejects RSA-PSS signatures for imported trust anchors.
+# Pin the temporary test certificate to RSA/SHA-256 with PKCS#1 v1.5 so
+# `trust anchor --store` works across OpenSSL versions.
+TLS_CERT_SIGNATURE_OPTIONS = "-sha256 -sigopt rsa_padding_mode:pkcs1"
+
 OTA_HOST = "download.churroslinux.org"
 OTA_DIR = "/var/tmp/churros-e2e-ota"
 OTA_PATH = "churros/x86_64"
@@ -614,7 +619,7 @@ for f in {copies}; do cp {OTA_DIR}/in/bundle.tar.zst "$f"; done
 {sign}
 cp {OTA_DIR}/in/e2e.pub {PUBKEY}
 cd {OTA_DIR}
-openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN={OTA_HOST} \\
+openssl req -x509 -newkey rsa:2048 {TLS_CERT_SIGNATURE_OPTIONS} -nodes -days 2 -subj /CN={OTA_HOST} \\
     -addext subjectAltName=DNS:{OTA_HOST} -keyout tls.key -out tls.crt 2>/dev/null
 trust anchor --store tls.crt
 update-ca-trust
