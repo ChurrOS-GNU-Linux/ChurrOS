@@ -4,6 +4,5 @@ file = "rust/preferences/src/pages/power_profile.rs"
 find = 'if let Some(status) = PowerService::gamemode_status() {'
 replace = 'if true { let status = PowerService::gamemode_status().unwrap_or_else(|| "No instalado".to_string());'
 caught_by = "python3 -m unittest tests.static.test_rust_contract.GameModeAvailabilityContract"
-requires = "none"
 expect = "[gamemode-optional-row]"
 why = "Las ediciones que no instalan GameMode mostrarían una fila permanentemente inútil."
