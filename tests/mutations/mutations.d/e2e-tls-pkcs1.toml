@@ -20,7 +20,7 @@ why = "The actual older updater must trust the ephemeral HTTPS source for this t
 name = "e2e OTA: imports the ephemeral TLS certificate into the guest system-wide"
 file = "tests/vm/install_e2e.py"
 find = "CURL_CA_BUNDLE={TEST_CA_BUNDLE} curl"
-replace = "trust anchor --store tls.crt\nCURL_CA_BUNDLE={TEST_CA_BUNDLE} curl"
+replace = "trust anchor --store tls.crt; CURL_CA_BUNDLE={TEST_CA_BUNDLE} curl"
 caught_by = "python3 -m unittest tests.static.test_install_e2e.UpgradeTls"
 expect = "[e2e-tls-no-global-trust-store]"
 why = "The local server certificate must not alter global CA trust in the temporary guest or persist as test debris."
