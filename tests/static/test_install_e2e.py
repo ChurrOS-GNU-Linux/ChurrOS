@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -243,6 +244,50 @@ class Upgrade(unittest.TestCase):
                         "[e2e-upgrade] una actualización sin firma verificada no cuenta")
         self.assertTrue(e2e.update_problems(0, "Firma del manifiesto verificada.\nUtilidades de ChurrOS al día (v1.5.7).\n", "1.5.7.1"),
                         "[e2e-upgrade] «al día» no es haber actualizado")
+
+
+class UpgradeTls(unittest.TestCase):
+    """[e2e-tls] Test CA is scoped to curl; never mutates the system trust store."""
+
+    def test_temporary_tls_certificate_is_passed_only_to_curl(self):
+        self.assertEqual(e2e.TLS_CERT_SIGNATURE_OPTIONS,
+                         "-sha256 -sigopt rsa_padding_mode:pkcs1",
+                         "[e2e-tls-signature-options]")
+        source = (Path(__file__).resolve().parents[2] / "tests/vm/install_e2e.py").read_text()
+        self.assertIn("{TLS_CERT_SIGNATURE_OPTIONS}", source,
+                      "[e2e-tls-options-used]")
+        self.assertIn("CURL_CA_BUNDLE={TEST_CA_BUNDLE} curl", source,
+                      "[e2e-tls-request-local-ca]")
+        self.assertIn("CURL_CA_BUNDLE={TEST_CA_BUNDLE} timeout 1200", source,
+                      "[e2e-tls-updater-local-ca]")
+        self.assertNotIn("trust anchor --store tls.crt", source,
+                         "[e2e-tls-no-global-trust-store]")
+        self.assertNotIn("trust anchor --remove", source,
+                         "[e2e-tls-no-global-trust-store]")
+        self.assertIn("rm -rf {OTA_DIR}", source,
+                      "[e2e-tls-test-ca-cleanup]")
+
+    def test_openssl_generates_pkcs1_sha256_test_certificate(self):
+        executable = shutil.which("openssl")
+        if executable is None:
+            self.skipTest("openssl unavailable")
+        with tempfile.TemporaryDirectory(prefix="churros-e2e-tls-") as temp:
+            root = Path(temp)
+            cert, key = root / "tls.crt", root / "tls.key"
+            result = subprocess.run(
+                [executable, "req", "-x509", "-newkey", "rsa:2048", "-sha256",
+                 "-sigopt", "rsa_padding_mode:pkcs1", "-nodes", "-days", "2",
+                 "-subj", "/CN=download.churroslinux.org",
+                 "-addext", "subjectAltName=DNS:download.churroslinux.org",
+                 "-keyout", str(key), "-out", str(cert)],
+                capture_output=True, text=True, timeout=30,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            inspect = subprocess.run([executable, "x509", "-in", str(cert), "-noout", "-text"],
+                                     capture_output=True, text=True, timeout=10)
+            self.assertEqual(inspect.returncode, 0, inspect.stderr)
+            self.assertIn("Signature Algorithm: sha256WithRSAEncryption", inspect.stdout,
+                          "[e2e-tls-pkcs1-sha256]")
 
 
 class PreviousIso(unittest.TestCase):
