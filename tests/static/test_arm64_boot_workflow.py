@@ -23,6 +23,8 @@ class Arm64QemuBootWorkflow(unittest.TestCase):
         self.assertIn("qemu-system-arm", self.text, "[arm64-qemu-tools]")
         self.assertIn("qemu-efi-aarch64", self.text, "[arm64-qemu-uefi-firmware]")
         steps = [step.get("name", "") for step in job["steps"]]
+        self.assertIn("Boot aarch64 ISO in QEMU UEFI (system only)", steps,
+                      "[arm64-qemu-boot-step]")
         audit_index = steps.index("Audit ISO content")
         boot_index = steps.index("Boot aarch64 ISO in QEMU UEFI (system only)")
         self.assertLess(audit_index, boot_index, "[arm64-qemu-after-audit]")
