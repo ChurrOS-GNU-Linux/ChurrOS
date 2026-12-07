@@ -535,6 +535,28 @@ class ServicesTest(unittest.TestCase):
         findings.update(syntax)
         testlib.assert_findings(self, "unit-enable", findings)
 
+    def test_ananicy_is_enabled_only_when_its_unit_is_installed(self):
+        """The optional CachyOS service must stay absent from other profiles."""
+        source = testlib.read_text(SERVICES_SH)
+        section = source.split("# ananicy-cpp", 1)[1].split('echo "✓ Services enabled."', 1)[0]
+        self.assertIn("[ -e /usr/lib/systemd/system/ananicy-cpp.service ]", section,
+                      "[ananicy-profile-guard]")
+        self.assertIn("[ -e /etc/systemd/system/ananicy-cpp.service ]", section,
+                      "[ananicy-profile-guard]")
+        self.assertIn("[ -L /etc/systemd/system/ananicy-cpp.service ]", section,
+                      "[ananicy-profile-guard]")
+        self.assertIn("&& enable_unit ananicy-cpp.service || true", section,
+                      "[ananicy-profile-guard]")
+
+        for item in testlib.EDITIONS:
+            package_installed = "ananicy-cpp" in available(item)
+            unit_installed, reason = unit_status("ananicy-cpp.service", item)
+            self.assertEqual(
+                unit_installed,
+                package_installed,
+                f"[ananicy-profile-matrix:{item.id}] {reason}",
+            )
+
     def test_live_enables_bluetooth(self):
         """Con bluez en la lista, la Live arranca bluetoothd.
 
