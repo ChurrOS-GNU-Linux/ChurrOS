@@ -1,0 +1,8 @@
+[[mutation]]
+name = "QEMU smoke test omits the real XFCE lock shortcut"
+file = "tests/vm/boot_smoke.py"
+find = 'command = ["xflock4"] if action == "xflock4" else ["xfce4-screensaver-command", action]'
+replace = 'command = ["true"] if action == "xflock4" else ["xfce4-screensaver-command", action]'
+caught_by = "python3 -m unittest tests.static.test_systemd_units.ServicesTest.test_xfce_lock_path_uses_the_installed_screensaver_and_is_exercised_in_qemu"
+expect = "[xfce-locker-boot-test]"
+why = "La prueba pasaría sin invocar el comando real del atajo Super+L y dejaría sin validar que XFCE bloquea con greetd."

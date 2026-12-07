@@ -362,6 +362,89 @@ def check_session(agent, report: Report, desktop: str, timeout: float) -> str | 
     return uid
 
 
+def screensaver_is_active(output: str) -> bool:
+    """Recognize the active state without mistaking 'inactive' for active."""
+    normalized = output.lower()
+    return bool(re.search(r"\bactive\b", normalized)) and not bool(re.search(r"\binactive\b", normalized))
+
+
+def xfce_session_command(agent, uid: str, action: str, timeout: float = 30) -> tuple[int, str]:
+    """Run the installed XFCE locker command with the live session's X/DBus env."""
+    if not uid.isdigit() or action not in {"--query", "--deactivate", "xflock4"}:
+        return 2, "invalid test arguments"
+    script = f"""python3 - {uid} {action} <<'PY'
+import os, pwd, subprocess, sys
+uid, action = sys.argv[1], sys.argv[2]
+pids = subprocess.run(["pgrep", "-u", uid, "-x", "xfce4-session"], capture_output=True, text=True).stdout.split()
+if not pids:
+    print("xfce4-session not found")
+    raise SystemExit(2)
+allowed = {{"DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE"}}
+env = {{}}
+with open(f"/proc/{{pids[0]}}/environ", "rb") as stream:
+    for entry in stream.read().split(b"\\0"):
+        if b"=" not in entry:
+            continue
+        key, value = entry.split(b"=", 1)
+        key = key.decode("utf-8", "replace")
+        if key in allowed:
+            env[key] = value.decode("utf-8", "replace")
+home = pwd.getpwnam("churros").pw_dir
+env.update({{"HOME": home, "USER": "churros", "LOGNAME": "churros",
+             "XDG_RUNTIME_DIR": f"/run/user/{{uid}}",
+             "DBUS_SESSION_BUS_ADDRESS": f"unix:path=/run/user/{{uid}}/bus"}})
+if not env.get("DISPLAY"):
+    print("XFCE session has no DISPLAY")
+    raise SystemExit(2)
+if not env.get("XAUTHORITY") and os.path.exists(os.path.join(home, ".Xauthority")):
+    env["XAUTHORITY"] = os.path.join(home, ".Xauthority")
+command = ["xflock4"] if action == "xflock4" else ["xfce4-screensaver-command", action]
+result = subprocess.run(["runuser", "-u", "churros", "--", "env",
+                         *[f"{{key}}={{value}}" for key, value in env.items()], *command],
+                        capture_output=True, text=True, timeout=20)
+print((result.stdout + result.stderr).strip())
+raise SystemExit(result.returncode)
+PY"""
+    code, output = guest_sh(agent, script, timeout=timeout)
+    return code, output
+
+
+def check_xfce_locker(agent, report: Report, uid: str) -> None:
+    """Exercise Super+L's xflock4 path and confirm the session enters locked state."""
+    deactivated, deactivate_output = xfce_session_command(agent, uid, "--deactivate")
+    if deactivated != 0:
+        report.check("XFCE screensaver responde antes de bloquear", False,
+                     deactivate_output or f"exit {deactivated}")
+        return
+    query_code, query = xfce_session_command(agent, uid, "--query")
+    if query_code != 0:
+        report.check("XFCE screensaver responde a --query", False, query or f"exit {query_code}")
+        return
+    inactive = not screensaver_is_active(query)
+    if not report.check("XFCE screensaver queda desbloqueado antes de la prueba", inactive, query):
+        return
+
+    lock_code, lock_output = xfce_session_command(agent, uid, "xflock4")
+    deadline = time.monotonic() + 15
+    active_output = ""
+    active = False
+    while time.monotonic() < deadline:
+        query_code, active_output = xfce_session_command(agent, uid, "--query")
+        active = query_code == 0 and screensaver_is_active(active_output)
+        if active:
+            break
+        time.sleep(1)
+    report.facts["xfce_locker"] = {
+        "command": "xflock4 (Super+L)",
+        "lock_command_exit": lock_code,
+        "lock_command_output": lock_output,
+        "query_after_lock": active_output,
+        "locked": active,
+    }
+    report.check("xflock4 (atajo Super+L) bloquea la sesión XFCE", active,
+                 active_output or lock_output or f"xflock4 exit {lock_code}")
+
+
 def user_units_problems(listing: str) -> dict[str, str]:
     """Unidades de `systemctl --user list-units --all` fallidas o que systemd no pudo cargar."""
     problems = {}
@@ -575,6 +658,8 @@ def main() -> int:
             uid = check_session(agent, report, item.desktop, timeout)
             check_user_units(agent, report, uid, timeout)
             collect_memory_profile(agent, report, args.memory)
+            if item.desktop == "xfce":
+                check_xfce_locker(agent, report, uid)
             if item.desktop == "niri":
                 check_niri(agent, report, uid, timeout=min(timeout, 300))
         check_journal(agent, report, artifacts)
