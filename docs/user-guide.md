@@ -21,6 +21,8 @@ La disponibilidad de Wi-Fi, Bluetooth, gráficos, suspensión y otros dispositiv
 
 ## Usar el escritorio
 
+**Estado de verificación:** los atajos que se enumeran abajo se cotejaron con los ficheros de configuración enviados en la ISO, y los nombres/acciones de Ajustes con la documentación y el código actuales. La guía no afirma que cada interacción se haya ejecutado manualmente en un equipo físico. Aparatos, gráficos, suspensión y comportamiento de login deben comprobarse en el equipo donde se instale.
+
 ### Abrir aplicaciones y moverte
 
 - **Niri + Noctalia:** `Super` es la tecla Windows (o Command, según el teclado). `Super + Space` abre el lanzador de Noctalia; `Super + Shift + Space` abre el lanzador alternativo Fuzzel; `Super + Return` abre Foot; `Super + E` abre Archivos (Thunar). `Super + Flechas` mueve el foco; `Super + Shift + Flechas` mueve ventanas/columnas. `Super + Shift + /` muestra los atajos configurados. La [guía de atajos del Tour](churros-tour.md) y la [configuración del escritorio](desktop-config.md) describen la edición.
