@@ -35,3 +35,12 @@ replace = "--firmware bios"
 caught_by = "python3 -m unittest tests.static.test_arm64_boot_workflow.Arm64QemuBootWorkflow.test_native_arm_job_audits_before_uefi_system_boot"
 expect = "[arm64-qemu-uefi]"
 why = "The aarch64 image is UEFI-only and this test must exercise its actual firmware path."
+
+[[mutation]]
+name = "ISO ARM64 workflow: edits to its workflow do not run its boot check"
+file = ".github/workflows/iso-arm64.yml"
+find = "      - '.github/workflows/iso-arm64.yml'"
+replace = "      - '.github/workflows/other.yml'"
+caught_by = "python3 -m unittest tests.static.test_arm64_boot_workflow.Arm64QemuBootWorkflow.test_native_arm_job_audits_before_uefi_system_boot"
+expect = "[arm64-qemu-workflow-self-trigger]"
+why = "Changes to the ARM64 boot workflow must run that workflow; otherwise it can silently stop testing itself."

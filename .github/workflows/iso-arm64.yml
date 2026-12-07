@@ -19,6 +19,7 @@ on:
       - 'rust/**'
       - 'scripts/**'
       - 'Containerfile.aarch64'
+      - '.github/workflows/iso-arm64.yml'
   workflow_dispatch:
   # Cada día: Arch Linux ARM y el resto del árbol cambian sin un PR.
   schedule:

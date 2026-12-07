@@ -20,6 +20,9 @@ class Arm64QemuBootWorkflow(unittest.TestCase):
     def test_native_arm_job_audits_before_uefi_system_boot(self):
         job = self.data["jobs"]["iso"]
         self.assertEqual(job["runs-on"], "ubuntu-24.04-arm", "[arm64-qemu-native-runner]")
+        triggers = self.data.get("on", self.data.get(True))
+        self.assertIn(".github/workflows/iso-arm64.yml", triggers["pull_request"]["paths"],
+                      "[arm64-qemu-workflow-self-trigger]")
         self.assertIn("qemu-system-arm", self.text, "[arm64-qemu-tools]")
         self.assertIn("qemu-efi-aarch64", self.text, "[arm64-qemu-uefi-firmware]")
         steps = [step.get("name", "") for step in job["steps"]]
