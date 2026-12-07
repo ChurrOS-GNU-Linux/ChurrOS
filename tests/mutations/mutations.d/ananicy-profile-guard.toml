@@ -1,0 +1,8 @@
+[[mutation]]
+name = "services: no condiciona ananicy-cpp a su unidad instalada"
+file = "archiso/airootfs/root/scripts/services.sh"
+find = "    && enable_unit ananicy-cpp.service || true"
+replace = "    enable_unit ananicy-cpp.service"
+caught_by = "python3 -m unittest tests.static.test_systemd_units.ServicesTest.test_ananicy_is_enabled_only_when_its_unit_is_installed"
+expect = "[ananicy-profile-guard]"
+why = "La edición Server, XFCE, ARM64, Pi o i686 intentaría activar una unidad que no instala."
