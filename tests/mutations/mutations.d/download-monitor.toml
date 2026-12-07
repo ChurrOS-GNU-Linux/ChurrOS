@@ -33,3 +33,14 @@ replace = "    if False:"
 caught_by = "python3 -m unittest tests.static.test_download_monitor.DownloadMonitorTest.test_one_mismatched_read_is_retried_and_a_second_stable_mismatch_is_integrity"
 expect = "[download-monitor-reproducible-mismatch]"
 why = "Una lectura CDN/caché transitoria no debe ocultar un checksum estable incorrecto, ni el job debe reportar el artefacto como sano tras una sola respuesta errónea."
+
+[[mutation]]
+name = "monitor: cuenta una transferencia HTTP truncada como checksum del ISO"
+file = "scripts/monitor_downloads.py"
+find = '''        except (URLError, TimeoutError, socket.timeout, http.client.HTTPException, OSError) as exc:
+            last_error = f"{type(exc).__name__} durante la descarga de {url}: {exc}"'''
+replace = '''        except (URLError, TimeoutError, socket.timeout, OSError) as exc:
+            last_error = f"{type(exc).__name__} durante la descarga de {url}: {exc}"'''
+caught_by = "python3 -m unittest tests.static.test_download_monitor.DownloadMonitorTest.test_incomplete_http_transfer_retries_instead_of_reporting_bad_iso_hash"
+expect = "[download-monitor-incomplete-transfer-retry]"
+why = "Una transferencia incompleta debe reintentarse y clasificarse como disponibilidad, no tratar los bytes truncados como una suma íntegra ni dejar la excepción sin manejar."

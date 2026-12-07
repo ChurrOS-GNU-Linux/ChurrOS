@@ -1,9 +1,12 @@
 """Unit tests for the read-only release download monitor; no network or ISO download."""
 from __future__ import annotations
 
+import hashlib
+import http.client
 import importlib.util
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 from tests import testlib
 
@@ -66,6 +69,31 @@ class DownloadMonitorTest(unittest.TestCase):
         with self.assertRaises(monitor.MonitorError) as caught:
             monitor.verify_file_digest("https://invalid.example/iso", expected, lambda _url: next(results))
         self.assertEqual(caught.exception.category, "integrity", "[download-monitor-reproducible-mismatch]")
+
+    def test_incomplete_http_transfer_retries_instead_of_reporting_bad_iso_hash(self):
+        class Response:
+            def __init__(self, chunks):
+                self.chunks = iter(chunks)
+            def __enter__(self):
+                return self
+            def __exit__(self, *_args):
+                return False
+            def geturl(self):
+                return "https://download.churroslinux.org/example.iso"
+            def read(self, _size=-1):
+                item = next(self.chunks, b"")
+                if isinstance(item, Exception):
+                    raise item
+                return item
+
+        responses = iter([
+            Response([http.client.IncompleteRead(b"truncated", 10)]),
+            Response([b"complete", b""]),
+        ])
+        with patch.object(monitor, "urlopen", side_effect=lambda *_a, **_k: next(responses)):
+            actual, size = monitor.download_sha256("https://download.churroslinux.org/example.iso")
+        self.assertEqual((actual, size), (hashlib.sha256(b"complete").hexdigest(), 8),
+                         "[download-monitor-incomplete-transfer-retry]")
 
     def test_network_error_keeps_availability_classification(self):
         def unavailable(_url):

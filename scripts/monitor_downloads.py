@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from html.parser import HTMLParser
+import http.client
 import os
 from pathlib import Path
 import re
@@ -115,7 +116,7 @@ def fetch_bytes(url: str, max_bytes: int = MAX_METADATA) -> bytes:
             last_error = f"HTTP {exc.code} en {url}"
             if exc.code not in RETRYABLE_HTTP:
                 raise MonitorError("availability", last_error) from exc
-        except (URLError, TimeoutError, socket.timeout, OSError) as exc:
+        except (URLError, TimeoutError, socket.timeout, http.client.HTTPException, OSError) as exc:
             last_error = f"{type(exc).__name__} en {url}: {exc}"
         if attempt < RETRIES:
             time.sleep(2 ** (attempt - 1))
@@ -159,7 +160,7 @@ def download_sha256(url: str) -> tuple[str, int]:
             last_error = f"HTTP {exc.code} en {url}"
             if exc.code not in RETRYABLE_HTTP:
                 raise MonitorError("availability", last_error) from exc
-        except (URLError, TimeoutError, socket.timeout, OSError) as exc:
+        except (URLError, TimeoutError, socket.timeout, http.client.HTTPException, OSError) as exc:
             last_error = f"{type(exc).__name__} durante la descarga de {url}: {exc}"
         if attempt < RETRIES:
             time.sleep(2 ** (attempt - 1))
