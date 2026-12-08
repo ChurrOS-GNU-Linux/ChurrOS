@@ -1,0 +1,46 @@
+[[mutation]]
+name = "ARM64 nightly/manual workflow stops after audit and never boots UEFI"
+file = ".github/workflows/iso-arm64.yml"
+find = "      - name: Boot aarch64 ISO in QEMU UEFI (system only)"
+replace = "      - name: Boot aarch64 ISO (removed)"
+caught_by = "python3 -m unittest tests.static.test_arm64_boot_workflow.Arm64QemuBootWorkflow.test_native_arm_job_audits_before_uefi_system_boot"
+expect = "[arm64-qemu-boot-step]"
+why = "The ARM64 ISO pipeline would return to build/audit-only and no longer test firmware/kernel/systemd boot."
+
+[[mutation]]
+name = "ARM64 QEMU step drops the explicit system-only scope"
+file = ".github/workflows/iso-arm64.yml"
+find = "--headless-system-only"
+replace = ""
+caught_by = "python3 -m unittest tests.static.test_arm64_boot_workflow.Arm64QemuBootWorkflow.test_native_arm_job_audits_before_uefi_system_boot"
+expect = "[arm64-qemu-system-only]"
+why = "The headless ARM64 boot command would silently change validation scope and may assert/capture a GUI that this workflow does not claim to test."
+
+[[mutation]]
+name = "ARM64 boot smoke test starts asserting desktop/session GUI in headless scope"
+file = "tests/vm/boot_smoke.py"
+find = '''if item and item.desktop and not args.headless_system_only:
+            uid = check_session(agent, report, item.desktop, timeout)'''
+replace = '''if item and item.desktop:
+            uid = check_session(agent, report, item.desktop, timeout)'''
+caught_by = "python3 -m unittest tests.static.test_arm64_boot_workflow.Arm64QemuBootWorkflow.test_smoke_mode_labels_scope_and_does_not_assert_gui"
+expect = "[arm64-qemu-no-gui-assertion]"
+why = "The issue asks only to prove UEFI/kernel/system boot in QEMU; GUI verification must remain explicitly out of scope."
+
+[[mutation]]
+name = "ARM64 QEMU firmware selection changes from UEFI to BIOS"
+file = ".github/workflows/iso-arm64.yml"
+find = "--firmware uefi"
+replace = "--firmware bios"
+caught_by = "python3 -m unittest tests.static.test_arm64_boot_workflow.Arm64QemuBootWorkflow.test_native_arm_job_audits_before_uefi_system_boot"
+expect = "[arm64-qemu-uefi]"
+why = "The aarch64 image is UEFI-only and this test must exercise its actual firmware path."
+
+[[mutation]]
+name = "ISO ARM64 workflow: edits to its workflow do not run its boot check"
+file = ".github/workflows/iso-arm64.yml"
+find = "      - '.github/workflows/iso-arm64.yml'"
+replace = "      - '.github/workflows/other.yml'"
+caught_by = "python3 -m unittest tests.static.test_arm64_boot_workflow.Arm64QemuBootWorkflow.test_native_arm_job_audits_before_uefi_system_boot"
+expect = "[arm64-qemu-workflow-self-trigger]"
+why = "Changes to the ARM64 boot workflow must run that workflow; otherwise it can silently stop testing itself."
