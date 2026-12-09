@@ -1,0 +1,27 @@
+name: Public ISO download monitor
+
+on:
+  schedule:
+    - cron: '35 6 1 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: public-iso-download-monitor
+  cancel-in-progress: false
+
+jobs:
+  verify-public-downloads:
+    name: Verify public index, signature and ISO checksums
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install minisign verifier
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes minisign
+      - name: Stream-check published ISOs
+        run: python3 scripts/monitor_downloads.py

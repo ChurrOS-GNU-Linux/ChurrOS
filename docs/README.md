@@ -62,6 +62,7 @@ Para preguntas y ayuda: [issues de GitHub](https://github.com/ChurrOS-GNU-Linux/
 | [Principios](principios.md) | Principios ordenados, regla para programas nuevos y proceso de decisión. |
 | [Roadmap](roadmap.md) | Estado actual y objetivos pendientes. |
 | [Release](release.md) | Proceso de publicación, canales actuales y límites de integridad/firma. |
+| [Monitor de descargas](download-monitor.md) | Revisión mensual de solo lectura del índice público, firma del manifiesto y SHA-256 íntegro de cada ISO. |
 | [Licencias](licencias.md) | Licencia del código, componentes de terceros e inventario de arte. |
 | [Devlog](devlog.md) | Registro cronológico del desarrollo. |
 | [Código de conducta](../CODE_OF_CONDUCT.md) | Normas de convivencia y cómo reportar un incidente. |
