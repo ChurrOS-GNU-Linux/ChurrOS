@@ -9,6 +9,16 @@ expect = "[tour-shortcuts-niri]"
 why = "El Tour enseñaría un atajo que no abre la terminal; la prueba debe comparar la ayuda con los bindings reales de la ISO."
 
 [[mutation]]
+name = "churros-tour: la guía de atajos usa un binding XFCE falso"
+file = "rust/churros-tour/src/pages/shortcuts.rs"
+find = '("Super + T", "Abrir la terminal")'
+replace = '("Super + E", "Abrir la terminal")'
+caught_by = "cargo test --offline --locked --manifest-path rust/Cargo.toml -p churros-tour xfce_shortcut_guide_matches_the_shipped_configuration"
+requires = "container"
+expect = "[tour-shortcuts-xfce]"
+why = "En XFCE, Super + E abre Thunar: el Tour enseñaría un atajo que no abre la terminal."
+
+[[mutation]]
 name = "churros-tour: desactiva el redimensionado accesible en pantallas pequeñas"
 file = "rust/churros-tour/src/app.rs"
 find = ".resizable(true)"

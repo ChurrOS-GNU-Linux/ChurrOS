@@ -120,11 +120,23 @@ mod tests {
             ("Super + Shift + /", "Mod+Shift+Slash"),
         ];
         for (shown, configured) in mappings {
-            assert!(entries.iter().any(|(keys, _)| *keys == shown), "missing guide entry: {shown}");
-            assert!(config.contains(configured), "guide shortcut is not configured: {configured}");
+            assert!(
+                entries.iter().any(|(keys, _)| *keys == shown),
+                "[tour-shortcuts-niri] missing guide entry: {shown}"
+            );
+            assert!(
+                config.contains(configured),
+                "[tour-shortcuts-niri] guide shortcut is not configured: {configured}"
+            );
         }
-        assert!(!entries.iter().any(|(keys, _)| *keys == "Super + D"));
-        assert!(!entries.iter().any(|(keys, _)| *keys == "Super + F"));
+        assert!(
+            !entries.iter().any(|(keys, _)| *keys == "Super + D"),
+            "[tour-shortcuts-niri] Super + D is not bound in Niri"
+        );
+        assert!(
+            !entries.iter().any(|(keys, _)| *keys == "Super + F"),
+            "[tour-shortcuts-niri] Super + F maximizes the column, it is not fullscreen"
+        );
     }
 
     #[test]
@@ -143,8 +155,14 @@ mod tests {
             ("Super + I", "&lt;Super&gt;i"),
             ("Super + C", "&lt;Super&gt;c"),
         ] {
-            assert!(entries.iter().any(|(keys, _)| *keys == shown), "missing guide entry: {shown}");
-            assert!(config.contains(configured), "guide shortcut is not configured: {configured}");
+            assert!(
+                entries.iter().any(|(keys, _)| *keys == shown),
+                "[tour-shortcuts-xfce] missing guide entry: {shown}"
+            );
+            assert!(
+                config.contains(configured),
+                "[tour-shortcuts-xfce] guide shortcut is not configured: {configured}"
+            );
         }
     }
 }
