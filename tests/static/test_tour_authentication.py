@@ -72,6 +72,10 @@ class TourAuthentication(unittest.TestCase):
                       "tour:small-screen:scrollable-pages")
         self.assertIn("content.append(&page_scroller);", app,
                       "tour:small-screen:scroller-in-layout")
+        self.assertIn("stack.set_vhomogeneous(false);", app,
+                      "tour:default-size:pages-keep-their-height")
+        self.assertIn("page_scroller.set_overlay_scrolling(false);", app,
+                      "tour:default-size:visible-scrollbar")
 
     def run_install(self, code: int, cancel: bool = False):
         source = (TOUR / "installation.rs").read_text()

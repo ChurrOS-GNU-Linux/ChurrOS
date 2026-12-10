@@ -106,7 +106,10 @@ simulados. No instala software ni se conecta a la sesión del escritorio.
 Verifica todas las casillas, los cuatro perfiles, el paso a Personalizado, la
 selección vacía inicial de otro recorrido, la seguridad de la vista previa,
 los códigos 0/1/42/130, un error de arranque de yay y la conservación del
-autostart tras el fracaso. La regresión estática usa una PTY real con yay y los
+autostart tras el fracaso. También abre la ventana a 840×620 y a 640×480: la
+bienvenida cabe entera con el tamaño por defecto, una página que sigue por
+debajo muestra una barra de desplazamiento visible y cada página empieza arriba.
+La regresión estática usa una PTY real con yay y los
 comandos de preparación simulados para comprobar la autenticación por
 `/dev/tty`, la entrada interactiva, el log de progreso y el informe exacto sin
 necesitar GTK ni privilegios.
@@ -119,10 +122,11 @@ comprobar Niri y XFCE en una ISO nueva con éxito, cancelación y reintento real
 y confirmar la limpieza de server.
 
 La página de atajos de Niri se comprueba contra el `config.kdl` que se envía
-en la ISO; muestra `Super + Return` para Foot, `Super + Space` para el lanzador
+en la ISO, tecla y acción (`spawn "foot"`, `close-window`…); muestra `Super + Return` para Foot, `Super + Space` para el lanzador
 de Noctalia, `Super + Shift + Space` para Fuzzel, además de Ajustes, centro de
 control, pantalla completa y la superposición de atajos. En XFCE, la guía se
-comprueba contra el XML de atajos que se envía con el perfil. La ventana del Tour
-se puede redimensionar y sus páginas se pueden desplazar, para que las acciones
-sigan disponibles en pantallas pequeñas; las teclas de los atajos se pueden
+comprueba contra el XML de atajos que se envía con el perfil, también tecla y
+comando. La ventana del Tour
+se puede redimensionar y sus páginas se pueden desplazar con una barra visible
+(no overlay), para que las acciones sigan disponibles en pantallas pequeñas; las teclas de los atajos se pueden
 seleccionar/copiar.

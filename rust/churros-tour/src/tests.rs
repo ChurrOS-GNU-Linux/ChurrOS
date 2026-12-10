@@ -18,6 +18,8 @@ fn descendants(widget: &gtk::Widget, output: &mut Vec<gtk::Widget>) {
 #[ignore = "Needs an isolated GTK display, temporary HOME and --test-threads=1; uses only fake terminal/yay"]
 fn gtk_selection_preview_and_installation_failures() {
     gtk::init().expect("GTK display required");
+    // Before this test changes HOME, PATH and the preview mode.
+    assert_pages_fit_or_show_a_scrollbar();
     let home =
         PathBuf::from(std::env::var_os("TOUR_TEST_HOME").expect("temporary test home required"));
     assert!(home.starts_with("/tmp"));
@@ -223,4 +225,118 @@ fn gtk_selection_preview_and_installation_failures() {
     assert_eq!(*result.borrow(), Some(false));
     install.finish(false).unwrap();
     assert!(autostart.exists());
+}
+
+/// Runs the main loop for a while so GTK can allocate after a change.
+fn settle(ms: u64) {
+    let context = glib::MainContext::default();
+    let end = Instant::now() + Duration::from_millis(ms);
+    while Instant::now() < end {
+        while context.iteration(false) {}
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Runs the main loop until `condition` holds; false after 5 s. Broadway
+/// allocates on its own frame clock, so a fixed wait reads stale sizes.
+fn wait_until(mut condition: impl FnMut() -> bool) -> bool {
+    let end = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < end {
+        if condition() {
+            return true;
+        }
+        settle(10);
+    }
+    condition()
+}
+
+/// The pages fit the default window, or show a scrollbar when they continue
+/// below; each page starts at its top. Called from the GTK test above: GTK
+/// can only be initialised on one thread, so there is one GTK test.
+fn assert_pages_fit_or_show_a_scrollbar() {
+    let app = gtk::Application::new(
+        Some("org.churros.tour.layout-test"),
+        gio::ApplicationFlags::NON_UNIQUE,
+    );
+    app.register(None::<&gio::Cancellable>)
+        .expect("test application registers");
+    for (width, height) in [(840, 620), (640, 480)] {
+        let window = app::build_window(&app);
+        if (width, height) != (840, 620) {
+            window.set_default_size(width, height);
+        }
+        let mut widgets = Vec::new();
+        descendants(window.upcast_ref(), &mut widgets);
+        let scroller = widgets
+            .iter()
+            .find_map(|w| w.clone().downcast::<gtk::ScrolledWindow>().ok())
+            .expect("pages scroller");
+        let stack = widgets
+            .iter()
+            .find_map(|w| w.clone().downcast::<gtk::Stack>().ok())
+            .expect("pages stack");
+        // Layout only: the slide animation would leave two pages allocated.
+        stack.set_transition_type(gtk::StackTransitionType::None);
+        window.present();
+        assert!(
+            wait_until(|| window.height() > 0 && scroller.vadjustment().page_size() > 0.0),
+            "[tour-layout] the window was never allocated"
+        );
+        assert!(
+            window.height() <= height && window.width() <= width,
+            "[tour-layout] window is {}x{} instead of {width}x{height}",
+            window.width(),
+            window.height()
+        );
+        assert!(
+            !scroller.is_overlay_scrolling(),
+            "[tour-layout] an overlay scrollbar hides that a page continues below"
+        );
+        let adjustment = scroller.vadjustment();
+        for name in ["welcome", "shortcuts", "customization", "install"] {
+            stack.set_visible_child_name(name);
+            let visible = adjustment.page_size();
+            // What the scroller has to show for this page (measure is synchronous).
+            let (needed, _, _, _) = stack.measure(gtk::Orientation::Vertical, stack.width());
+            let needed = f64::from(needed);
+            if (width, height) == (840, 620) && name == "welcome" {
+                assert!(
+                    needed <= visible,
+                    "[tour-layout] the welcome page is cut at the default size: needs {needed} px, shows {visible}"
+                );
+            }
+            if needed > visible {
+                let bar = scroller.vscrollbar();
+                assert!(
+                    wait_until(|| bar.is_mapped() && bar.width() > 0),
+                    "[tour-layout] {name} continues below at {width}x{height} without a visible scrollbar"
+                );
+                assert!(
+                    wait_until(|| adjustment.upper() >= needed),
+                    "[tour-layout] {name} cannot be scrolled to its end at {width}x{height}: {} of {needed} px",
+                    adjustment.upper()
+                );
+            }
+        }
+
+        // A page scrolled to its end must not leave the next one half-scrolled.
+        stack.set_visible_child_name("shortcuts");
+        assert!(
+            wait_until(|| adjustment.upper() > adjustment.page_size()),
+            "[tour-layout] shortcuts was expected to continue below at {width}x{height}: {} px in {}",
+            adjustment.upper(),
+            adjustment.page_size()
+        );
+        adjustment.set_value(adjustment.upper());
+        assert!(wait_until(|| adjustment.value() > 0.0));
+        stack.set_visible_child_name("customization");
+        settle(100);
+        assert_eq!(
+            adjustment.value(),
+            0.0,
+            "[tour-layout] customization starts scrolled where shortcuts was left"
+        );
+        window.destroy();
+        settle(100);
+    }
 }

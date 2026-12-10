@@ -115,6 +115,11 @@ fn setup_theme(window: &gtk::ApplicationWindow) {
 }
 
 pub fn activate(app: &gtk::Application) {
+    build_window(app).present();
+}
+
+/// The tour window with every page, not shown yet.
+pub fn build_window(app: &gtk::Application) -> gtk::ApplicationWindow {
     load_css();
 
     let window = gtk::ApplicationWindow::builder()
@@ -134,6 +139,10 @@ pub fn activate(app: &gtk::Application) {
     stack.set_transition_type(gtk::StackTransitionType::SlideLeftRight);
     stack.set_transition_duration(250);
     stack.set_vexpand(true);
+    // Each page keeps its own height. A homogeneous stack gives the short
+    // welcome page the height of the tallest page, which centres its text
+    // below the visible area at the default window size.
+    stack.set_vhomogeneous(false);
 
     let welcome = pages::welcome::build();
     let shortcuts = pages::shortcuts::build();
@@ -255,6 +264,12 @@ pub fn activate(app: &gtk::Application) {
     page_scroller.set_vexpand(true);
     page_scroller.set_child(Some(&stack));
     page_scroller.add_css_class("tour-page-scroller");
+    // A classic scrollbar instead of the overlay one that only appears on
+    // hover: it shows that the page continues below.
+    page_scroller.set_overlay_scrolling(false);
+    // Every page starts at its top, not where the previous one was scrolled.
+    let scroller_for_page = page_scroller.clone();
+    stack.connect_visible_child_notify(move |_| scroller_for_page.vadjustment().set_value(0.0));
 
     let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
     content.add_css_class("tour-content");
@@ -262,5 +277,5 @@ pub fn activate(app: &gtk::Application) {
     content.append(&action_bar);
 
     window.set_child(Some(&content));
-    window.present();
+    window
 }

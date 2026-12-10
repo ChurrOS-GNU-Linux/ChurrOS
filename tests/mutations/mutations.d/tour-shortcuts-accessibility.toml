@@ -65,3 +65,51 @@ replace = "page_scroller.set_child(None::<&gtk::Widget>);"
 caught_by = "python3 -m unittest tests.static.test_tour_authentication"
 expect = "tour:small-screen:scrollable-pages"
 why = "El contenido largo de la guía dejaría de poder desplazarse y se ocultaría bajo la barra de acciones."
+
+[[mutation]]
+name = "churros-tour: el stack vuelve a dar a cada página la altura de la más alta"
+file = "rust/churros-tour/src/app.rs"
+find = "stack.set_vhomogeneous(false);"
+replace = ""
+caught_by = "python3 scripts/test-tour.py"
+requires = "container"
+expect = "[tour-layout] the welcome page is cut at the default size"
+why = "Con el stack homogéneo, la bienvenida mide como la página de personalización y su texto queda debajo del área visible a 840x620."
+
+[[mutation]]
+name = "churros-tour: la bienvenida se corta con el tamaño por defecto (guarda estática)"
+file = "rust/churros-tour/src/app.rs"
+find = "stack.set_vhomogeneous(false);"
+replace = ""
+caught_by = "python3 -m unittest tests.static.test_tour_authentication"
+expect = "tour:default-size:pages-keep-their-height"
+why = "La comprobación barata del host avisa antes de llegar a GTK."
+
+[[mutation]]
+name = "churros-tour: la barra de scroll vuelve a ser overlay"
+file = "rust/churros-tour/src/app.rs"
+find = "page_scroller.set_overlay_scrolling(false);"
+replace = "page_scroller.set_overlay_scrolling(true);"
+caught_by = "python3 scripts/test-tour.py"
+requires = "container"
+expect = "[tour-layout] an overlay scrollbar hides that a page continues below"
+why = "La barra overlay solo aparece al pasar el ratón: no se nota que la página sigue."
+
+[[mutation]]
+name = "churros-tour: la barra de scroll vuelve a ser overlay (guarda estática)"
+file = "rust/churros-tour/src/app.rs"
+find = "page_scroller.set_overlay_scrolling(false);"
+replace = "page_scroller.set_overlay_scrolling(true);"
+caught_by = "python3 -m unittest tests.static.test_tour_authentication"
+expect = "tour:default-size:visible-scrollbar"
+why = "La comprobación barata del host avisa antes de llegar a GTK."
+
+[[mutation]]
+name = "churros-tour: la página nueva hereda el desplazamiento de la anterior"
+file = "rust/churros-tour/src/app.rs"
+find = "stack.connect_visible_child_notify(move |_| scroller_for_page.vadjustment().set_value(0.0));"
+replace = "let _ = scroller_for_page;"
+caught_by = "python3 scripts/test-tour.py"
+requires = "container"
+expect = "[tour-layout] customization starts scrolled where shortcuts was left"
+why = "Sin volver arriba, la página siguiente se abre a media altura y se pierde su título."
