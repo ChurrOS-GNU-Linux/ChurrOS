@@ -129,8 +129,10 @@ en la ISO, tecla y acción (`spawn "foot"`, `close-window`…); muestra
 `Super + Return` para Foot, `Super + Space` para el lanzador
 de Noctalia, `Super + Shift + Space` para Fuzzel, además de Ajustes, centro de
 control, pantalla completa y la superposición de atajos. En XFCE, la guía se
-comprueba contra el XML de atajos que se envía con el perfil, también tecla y
-comando. La ventana del Tour
+comprueba contra el XML de atajos que se envía con el perfil: tecla, sección
+(`commands/custom` lanza un programa y `xfwm4/custom` una acción del gestor de
+ventanas) y valor, sin contar los atajos comentados ni los que estén en las dos
+secciones. La edición server usa la misma guía XFCE. La ventana del Tour
 se puede redimensionar y sus páginas se pueden desplazar con una barra visible
 (no overlay), para que las acciones sigan disponibles en pantallas pequeñas; las teclas de los atajos se pueden
 seleccionar/copiar.

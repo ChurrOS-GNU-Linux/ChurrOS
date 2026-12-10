@@ -145,3 +145,14 @@ caught_by = "cargo test --offline --locked --manifest-path rust/Cargo.toml -p ch
 requires = "container"
 expect = "[tour-shortcuts-xfce] the server edition runs XFCE and must show its guide"
 why = "La edición server arranca en XFCE: le enseñaría atajos de Niri que no existen en su sesión."
+
+[[mutation]]
+name = "churros-tour: Super + Q de XFCE queda también en los comandos"
+file = "archiso/airootfs/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-keyboard-shortcuts.xml"
+find = '      <property name="&lt;Super&gt;l" type="string" value="xflock4"/>'
+replace = '''      <property name="&lt;Super&gt;l" type="string" value="xflock4"/>
+      <property name="&lt;Super&gt;q" type="string" value="thunar"/>'''
+caught_by = "cargo test --offline --locked --manifest-path rust/Cargo.toml -p churros-tour xfce_shortcut_guide_matches_the_shipped_configuration"
+requires = "container"
+expect = "[tour-shortcuts-xfce] Super + Q is bound in more than one section"
+why = "Dos grabs de la misma tecla chocan en XFCE: Super + Q podría abrir Thunar en vez de cerrar la ventana."

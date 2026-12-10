@@ -351,6 +351,22 @@ mod tests {
             ),
         ];
         assert_guide_matches("tour-shortcuts-xfce", entries, EXPECTED, &binds);
+        // A key grabbed in both custom sections clashes: XFCE would not
+        // reliably run the action the guide promises.
+        for (shown, _, configured) in EXPECTED {
+            for (key, _) in *configured {
+                let name = key.rsplit_once("/custom/").expect("section path").1;
+                let sections: Vec<&String> = binds
+                    .keys()
+                    .filter(|other| other.rsplit_once("/custom/").is_some_and(|(_, n)| n == name))
+                    .collect();
+                assert_eq!(
+                    sections.len(),
+                    1,
+                    "[tour-shortcuts-xfce] {shown} is bound in more than one section: {sections:?}"
+                );
+            }
+        }
         assert_eq!(
             shortcuts_for_edition("server"),
             shortcuts_for_edition("xfce"),
