@@ -19,6 +19,36 @@ expect = "[tour-shortcuts-xfce]"
 why = "En XFCE, Super + E abre Thunar: el Tour enseñaría un atajo que no abre la terminal."
 
 [[mutation]]
+name = "churros-tour: la acción de un atajo Niri de la guía cambia en config.kdl"
+file = "archiso/airootfs/etc/skel/.config/niri/config.kdl"
+find = 'Mod+P hotkey-overlay-title="Abrir ajustes" { spawn "churros-settings"; }'
+replace = 'Mod+P hotkey-overlay-title="Abrir ajustes" { spawn "churros-welcome"; }'
+caught_by = "cargo test --offline --locked --manifest-path rust/Cargo.toml -p churros-tour niri_shortcut_guide_matches_the_shipped_configuration"
+requires = "container"
+expect = "[tour-shortcuts-niri] Super + P: Mod+P must run"
+why = "La tecla sigue existiendo, pero ya no abre Ajustes: comprobar solo la tecla dejaría al Tour describir mal el atajo."
+
+[[mutation]]
+name = "churros-tour: la acción de un atajo XFCE de la guía cambia en el XML"
+file = "archiso/airootfs/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-keyboard-shortcuts.xml"
+find = '<property name="&lt;Super&gt;t" type="string" value="xfce4-terminal"/>'
+replace = '<property name="&lt;Super&gt;t" type="string" value="thunar"/>'
+caught_by = "cargo test --offline --locked --manifest-path rust/Cargo.toml -p churros-tour xfce_shortcut_guide_matches_the_shipped_configuration"
+requires = "container"
+expect = "[tour-shortcuts-xfce] Super + T: &lt;Super&gt;t must run"
+why = "Super + T seguiría configurado, pero abriría Thunar y no la terminal que promete la guía."
+
+[[mutation]]
+name = "churros-tour: la guía describe un atajo Niri con otra acción"
+file = "rust/churros-tour/src/pages/shortcuts.rs"
+find = '("Super + P", "Abrir Ajustes")'
+replace = '("Super + P", "Abrir el centro de control")'
+caught_by = "cargo test --offline --locked --manifest-path rust/Cargo.toml -p churros-tour niri_shortcut_guide_matches_the_shipped_configuration"
+requires = "container"
+expect = "[tour-shortcuts-niri] guide describes Super + P with the wrong action"
+why = "La tecla es real, pero el texto de la guía promete otra acción."
+
+[[mutation]]
 name = "churros-tour: desactiva el redimensionado accesible en pantallas pequeñas"
 file = "rust/churros-tour/src/app.rs"
 find = ".resizable(true)"

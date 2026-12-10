@@ -101,34 +101,177 @@ pub fn build() -> gtk::Box {
 #[cfg(test)]
 mod tests {
     use super::shortcuts_for_edition;
+    use std::collections::HashMap;
+
+    /// What a guide row says, and the configured bindings that must do it.
+    type Expected = [(
+        &'static str,
+        &'static str,
+        &'static [(&'static str, &'static str)],
+    )];
+
+    fn read_repo_file(path: &str) -> String {
+        let full = format!("{}/../../{path}", env!("CARGO_MANIFEST_DIR"));
+        std::fs::read_to_string(&full).unwrap_or_else(|error| panic!("{full}: {error}"))
+    }
+
+    /// Every binding of the `binds { }` block of a Niri config.kdl: key -> action
+    /// (the body between braces, without the final `;`).
+    fn niri_binds(config: &str) -> HashMap<String, String> {
+        let start = config
+            .find("\nbinds {\n")
+            .expect("config.kdl has a binds block");
+        let block = &config[start + "\nbinds {\n".len()..];
+        let block = &block[..block.find("\n}").expect("binds block is closed")];
+        let mut binds = HashMap::new();
+        for line in block.lines().map(str::trim) {
+            if line.is_empty() || line.starts_with("//") {
+                continue;
+            }
+            let key = line.split_whitespace().next().unwrap_or_default();
+            let (Some(open), Some(close)) = (line.find('{'), line.rfind('}')) else {
+                panic!("unexpected line in Niri binds: {line}");
+            };
+            let action = line[open + 1..close].trim().trim_end_matches(';').trim();
+            let previous = binds.insert(key.to_string(), action.to_string());
+            assert!(previous.is_none(), "duplicate Niri binding: {key}");
+        }
+        binds
+    }
+
+    /// Every `custom` shortcut of xfce4-keyboard-shortcuts.xml (commands and
+    /// xfwm4): escaped name -> command or xfwm4 action.
+    fn xfce_binds(config: &str) -> HashMap<String, String> {
+        let mut binds = HashMap::new();
+        for line in config.lines().map(str::trim) {
+            let Some(rest) = line.strip_prefix("<property name=\"") else {
+                continue;
+            };
+            let Some((name, rest)) = rest.split_once("\" type=\"string\" value=\"") else {
+                continue;
+            };
+            let value = rest.strip_suffix("\"/>").expect("one property per line");
+            let previous = binds.insert(name.to_string(), value.to_string());
+            assert!(previous.is_none(), "duplicate XFCE shortcut: {name}");
+        }
+        binds
+    }
+
+    /// The guide shows exactly the expected rows, in order, and each row's
+    /// keys are configured with the action its description promises.
+    fn assert_guide_matches(
+        tag: &str,
+        entries: &[(&str, &str)],
+        expected: &Expected,
+        binds: &HashMap<String, String>,
+    ) {
+        for (keys, description) in entries {
+            let row = expected.iter().find(|(shown, _, _)| shown == keys);
+            let Some((_, wanted, _)) = row else {
+                panic!("[{tag}] guide entry has no checked binding: {keys}");
+            };
+            assert_eq!(
+                description, wanted,
+                "[{tag}] guide describes {keys} with the wrong action"
+            );
+        }
+        for (shown, _, configured) in expected {
+            assert!(
+                entries.iter().any(|(keys, _)| keys == shown),
+                "[{tag}] missing guide entry: {shown}"
+            );
+            for (key, action) in *configured {
+                let actual = binds.get(*key).map(String::as_str);
+                assert_eq!(
+                    actual,
+                    Some(*action),
+                    "[{tag}] {shown}: {key} must run `{action}`, the configuration has {actual:?}"
+                );
+            }
+        }
+        let shown: Vec<&str> = entries.iter().map(|(keys, _)| *keys).collect();
+        let wanted: Vec<&str> = expected.iter().map(|(keys, _, _)| *keys).collect();
+        assert_eq!(
+            shown, wanted,
+            "[{tag}] guide rows are not in the checked order"
+        );
+    }
 
     #[test]
     fn niri_shortcut_guide_matches_the_shipped_configuration() {
         let (_, _, entries) = shortcuts_for_edition("niri");
-        let config = std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../archiso/airootfs/etc/skel/.config/niri/config.kdl"
-        ))
-        .expect("Niri config is part of the repository");
-        let mappings = [
-            ("Super + Return", "Mod+Return"),
-            ("Super + Space", "Mod+Space"),
-            ("Super + Shift + Space", "Mod+Shift+Space"),
-            ("Super + P", "Mod+P"),
-            ("Super + C", "Mod+C"),
-            ("Super + Shift + F", "Mod+Shift+F"),
-            ("Super + Shift + /", "Mod+Shift+Slash"),
+        let binds = niri_binds(&read_repo_file(
+            "archiso/airootfs/etc/skel/.config/niri/config.kdl",
+        ));
+        const EXPECTED: &Expected = &[
+            (
+                "Super + Return",
+                "Abrir la terminal (Foot)",
+                &[("Mod+Return", "spawn \"foot\"")],
+            ),
+            (
+                "Super + Q",
+                "Cerrar la ventana actual",
+                &[("Mod+Q", "close-window")],
+            ),
+            (
+                "Super + Space",
+                "Abrir el lanzador de aplicaciones",
+                &[(
+                    "Mod+Space",
+                    "spawn-sh \"noctalia msg panel-toggle launcher\"",
+                )],
+            ),
+            (
+                "Super + Shift + Space",
+                "Abrir Fuzzel (lanzador alternativo)",
+                &[("Mod+Shift+Space", "spawn \"fuzzel\"")],
+            ),
+            (
+                "Super + P",
+                "Abrir Ajustes",
+                &[("Mod+P", "spawn \"churros-settings\"")],
+            ),
+            (
+                "Super + C",
+                "Abrir el centro de control",
+                &[(
+                    "Mod+C",
+                    "spawn-sh \"noctalia msg panel-toggle control-center\"",
+                )],
+            ),
+            (
+                "Super + Shift + F",
+                "Alternar pantalla completa",
+                &[("Mod+Shift+F", "fullscreen-window")],
+            ),
+            (
+                "Super + Shift + /",
+                "Mostrar todos los atajos",
+                &[("Mod+Shift+Slash", "show-hotkey-overlay")],
+            ),
+            (
+                "Super + Flechas",
+                "Mover el foco entre columnas y ventanas",
+                &[
+                    ("Mod+Left", "focus-column-left"),
+                    ("Mod+Right", "focus-column-right"),
+                    ("Mod+Up", "focus-window-up"),
+                    ("Mod+Down", "focus-window-down"),
+                ],
+            ),
+            (
+                "Super + Shift + Flechas",
+                "Mover la columna o ventana",
+                &[
+                    ("Mod+Shift+Left", "move-column-left"),
+                    ("Mod+Shift+Right", "move-column-right"),
+                    ("Mod+Shift+Up", "move-window-up"),
+                    ("Mod+Shift+Down", "move-window-down"),
+                ],
+            ),
         ];
-        for (shown, configured) in mappings {
-            assert!(
-                entries.iter().any(|(keys, _)| *keys == shown),
-                "[tour-shortcuts-niri] missing guide entry: {shown}"
-            );
-            assert!(
-                config.contains(configured),
-                "[tour-shortcuts-niri] guide shortcut is not configured: {configured}"
-            );
-        }
+        assert_guide_matches("tour-shortcuts-niri", entries, EXPECTED, &binds);
         assert!(
             !entries.iter().any(|(keys, _)| *keys == "Super + D"),
             "[tour-shortcuts-niri] Super + D is not bound in Niri"
@@ -142,27 +285,46 @@ mod tests {
     #[test]
     fn xfce_shortcut_guide_matches_the_shipped_configuration() {
         let (_, _, entries) = shortcuts_for_edition("xfce");
-        let config = std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../archiso/airootfs/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-keyboard-shortcuts.xml"
-        ))
-        .expect("XFCE keyboard configuration is part of the repository");
-        for (shown, configured) in [
-            ("Super", "Super_L"),
-            ("Super + T", "&lt;Super&gt;t"),
-            ("Super + Q", "&lt;Super&gt;q"),
-            ("Super + L", "&lt;Super&gt;l"),
-            ("Super + I", "&lt;Super&gt;i"),
-            ("Super + C", "&lt;Super&gt;c"),
-        ] {
-            assert!(
-                entries.iter().any(|(keys, _)| *keys == shown),
-                "[tour-shortcuts-xfce] missing guide entry: {shown}"
-            );
-            assert!(
-                config.contains(configured),
-                "[tour-shortcuts-xfce] guide shortcut is not configured: {configured}"
-            );
-        }
+        let binds = xfce_binds(&read_repo_file(
+            "archiso/airootfs/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-keyboard-shortcuts.xml",
+        ));
+        const EXPECTED: &Expected = &[
+            (
+                "Super",
+                "Abrir el menú de aplicaciones",
+                &[("Super_L", "xfce4-popup-whiskermenu")],
+            ),
+            (
+                "Super + T",
+                "Abrir la terminal",
+                &[("&lt;Super&gt;t", "xfce4-terminal")],
+            ),
+            (
+                "Super + Q",
+                "Cerrar la ventana actual",
+                &[("&lt;Super&gt;q", "close_window_key")],
+            ),
+            (
+                "Alt + Tab",
+                "Cambiar de ventana",
+                &[("&lt;Alt&gt;Tab", "cycle_windows_key")],
+            ),
+            (
+                "Super + L",
+                "Bloquear la pantalla",
+                &[("&lt;Super&gt;l", "xflock4")],
+            ),
+            (
+                "Super + I",
+                "Abrir Ajustes",
+                &[("&lt;Super&gt;i", "churros-settings")],
+            ),
+            (
+                "Super + C",
+                "Abrir el centro de control",
+                &[("&lt;Super&gt;c", "churros-control-center")],
+            ),
+        ];
+        assert_guide_matches("tour-shortcuts-xfce", entries, EXPECTED, &binds);
     }
 }
