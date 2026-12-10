@@ -35,7 +35,7 @@ find = '<property name="&lt;Super&gt;t" type="string" value="xfce4-terminal"/>'
 replace = '<property name="&lt;Super&gt;t" type="string" value="thunar"/>'
 caught_by = "cargo test --offline --locked --manifest-path rust/Cargo.toml -p churros-tour xfce_shortcut_guide_matches_the_shipped_configuration"
 requires = "container"
-expect = "[tour-shortcuts-xfce] Super + T: &lt;Super&gt;t must run"
+expect = "[tour-shortcuts-xfce] Super + T: commands/custom/&lt;Super&gt;t must run"
 why = "Super + T seguiría configurado, pero abriría Thunar y no la terminal que promete la guía."
 
 [[mutation]]
@@ -113,3 +113,35 @@ caught_by = "python3 scripts/test-tour.py"
 requires = "container"
 expect = "[tour-layout] customization starts scrolled where shortcuts was left"
 why = "Sin volver arriba, la página siguiente se abre a media altura y se pierde su título."
+
+[[mutation]]
+name = "churros-tour: el atajo XFCE de la terminal queda dentro de un comentario"
+file = "archiso/airootfs/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-keyboard-shortcuts.xml"
+find = '      <property name="&lt;Super&gt;t" type="string" value="xfce4-terminal"/>'
+replace = '''      <!--
+      <property name="&lt;Super&gt;t" type="string" value="xfce4-terminal"/>
+      -->'''
+caught_by = "cargo test --offline --locked --manifest-path rust/Cargo.toml -p churros-tour xfce_shortcut_guide_matches_the_shipped_configuration"
+requires = "container"
+expect = "[tour-shortcuts-xfce] Super + T: commands/custom/&lt;Super&gt;t must run"
+why = "XFCE no carga un atajo comentado; leer el XML línea a línea lo daría por configurado."
+
+[[mutation]]
+name = "churros-tour: Super + Q de XFCE pasa de xfwm4 a los comandos"
+file = "archiso/airootfs/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-keyboard-shortcuts.xml"
+find_re = '(?s)(value="xflock4"/>\n)(.*?)      <property name="&lt;Super&gt;q" type="string" value="close_window_key"/>\n'
+replace = '\1      <property name="&lt;Super&gt;q" type="string" value="close_window_key"/>\n\2'
+caught_by = "cargo test --offline --locked --manifest-path rust/Cargo.toml -p churros-tour xfce_shortcut_guide_matches_the_shipped_configuration"
+requires = "container"
+expect = "[tour-shortcuts-xfce] Super + Q: xfwm4/custom/&lt;Super&gt;q must run"
+why = "En commands, XFCE intentaría ejecutar un programa llamado close_window_key y Super + Q no cerraría la ventana."
+
+[[mutation]]
+name = "churros-tour: la edición server deja de mostrar la guía de XFCE"
+file = "rust/churros-tour/src/pages/shortcuts.rs"
+find = 'if edition == "xfce" || edition == "server" {'
+replace = 'if edition == "xfce" {'
+caught_by = "cargo test --offline --locked --manifest-path rust/Cargo.toml -p churros-tour xfce_shortcut_guide_matches_the_shipped_configuration"
+requires = "container"
+expect = "[tour-shortcuts-xfce] the server edition runs XFCE and must show its guide"
+why = "La edición server arranca en XFCE: le enseñaría atajos de Niri que no existen en su sesión."

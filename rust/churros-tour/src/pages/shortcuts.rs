@@ -120,9 +120,9 @@ mod tests {
     fn niri_binds(config: &str) -> HashMap<String, String> {
         let start = config
             .find("\nbinds {\n")
-            .expect("config.kdl has a binds block");
+            .expect("[tour-shortcuts-niri] config.kdl has a binds block");
         let block = &config[start + "\nbinds {\n".len()..];
-        let block = &block[..block.find("\n}").expect("binds block is closed")];
+        let block = &block[..block.find("\n}").expect("[tour-shortcuts-niri] binds block is closed")];
         let mut binds = HashMap::new();
         for line in block.lines().map(str::trim) {
             if line.is_empty() || line.starts_with("//") {
@@ -130,30 +130,55 @@ mod tests {
             }
             let key = line.split_whitespace().next().unwrap_or_default();
             let (Some(open), Some(close)) = (line.find('{'), line.rfind('}')) else {
-                panic!("unexpected line in Niri binds: {line}");
+                panic!("[tour-shortcuts-niri] unexpected line in Niri binds: {line}");
             };
             let action = line[open + 1..close].trim().trim_end_matches(';').trim();
             let previous = binds.insert(key.to_string(), action.to_string());
-            assert!(previous.is_none(), "duplicate Niri binding: {key}");
+            assert!(previous.is_none(), "[tour-shortcuts-niri] duplicate Niri binding: {key}");
         }
         binds
     }
 
-    /// Every `custom` shortcut of xfce4-keyboard-shortcuts.xml (commands and
-    /// xfwm4): escaped name -> command or xfwm4 action.
+    /// Every string property of xfce4-keyboard-shortcuts.xml, keyed by its
+    /// path: `commands/custom/<name>` runs a command, `xfwm4/custom/<name>`
+    /// is a window manager action. Comments are dropped first, so a
+    /// commented-out shortcut is not taken as configured.
     fn xfce_binds(config: &str) -> HashMap<String, String> {
+        let mut text = config.to_string();
+        while let Some(open) = text.find("<!--") {
+            let close = text[open..]
+                .find("-->")
+                .expect("[tour-shortcuts-xfce] XML comment is closed");
+            text.replace_range(open..open + close + "-->".len(), "");
+        }
+        let mut path: Vec<String> = Vec::new();
         let mut binds = HashMap::new();
-        for line in config.lines().map(str::trim) {
+        for line in text.lines().map(str::trim) {
+            if line.starts_with("</property>") {
+                path.pop();
+                continue;
+            }
             let Some(rest) = line.strip_prefix("<property name=\"") else {
                 continue;
             };
-            let Some((name, rest)) = rest.split_once("\" type=\"string\" value=\"") else {
-                continue;
-            };
-            let value = rest.strip_suffix("\"/>").expect("one property per line");
-            let previous = binds.insert(name.to_string(), value.to_string());
-            assert!(previous.is_none(), "duplicate XFCE shortcut: {name}");
+            let (name, rest) = rest
+                .split_once('"')
+                .expect("[tour-shortcuts-xfce] property name is quoted");
+            if let Some((_, value)) = rest.split_once(" value=\"") {
+                let value = value
+                    .strip_suffix("\"/>")
+                    .expect("[tour-shortcuts-xfce] one property per line");
+                let key = format!("{}/{name}", path.join("/"));
+                let previous = binds.insert(key.clone(), value.to_string());
+                assert!(
+                    previous.is_none(),
+                    "[tour-shortcuts-xfce] duplicate XFCE shortcut: {key}"
+                );
+            } else if !rest.ends_with("/>") {
+                path.push(name.to_string());
+            }
         }
+        assert!(path.is_empty(), "[tour-shortcuts-xfce] unbalanced <property>");
         binds
     }
 
@@ -292,39 +317,44 @@ mod tests {
             (
                 "Super",
                 "Abrir el menú de aplicaciones",
-                &[("Super_L", "xfce4-popup-whiskermenu")],
+                &[("commands/custom/Super_L", "xfce4-popup-whiskermenu")],
             ),
             (
                 "Super + T",
                 "Abrir la terminal",
-                &[("&lt;Super&gt;t", "xfce4-terminal")],
+                &[("commands/custom/&lt;Super&gt;t", "xfce4-terminal")],
             ),
             (
                 "Super + Q",
                 "Cerrar la ventana actual",
-                &[("&lt;Super&gt;q", "close_window_key")],
+                &[("xfwm4/custom/&lt;Super&gt;q", "close_window_key")],
             ),
             (
                 "Alt + Tab",
                 "Cambiar de ventana",
-                &[("&lt;Alt&gt;Tab", "cycle_windows_key")],
+                &[("xfwm4/custom/&lt;Alt&gt;Tab", "cycle_windows_key")],
             ),
             (
                 "Super + L",
                 "Bloquear la pantalla",
-                &[("&lt;Super&gt;l", "xflock4")],
+                &[("commands/custom/&lt;Super&gt;l", "xflock4")],
             ),
             (
                 "Super + I",
                 "Abrir Ajustes",
-                &[("&lt;Super&gt;i", "churros-settings")],
+                &[("commands/custom/&lt;Super&gt;i", "churros-settings")],
             ),
             (
                 "Super + C",
                 "Abrir el centro de control",
-                &[("&lt;Super&gt;c", "churros-control-center")],
+                &[("commands/custom/&lt;Super&gt;c", "churros-control-center")],
             ),
         ];
         assert_guide_matches("tour-shortcuts-xfce", entries, EXPECTED, &binds);
+        assert_eq!(
+            shortcuts_for_edition("server"),
+            shortcuts_for_edition("xfce"),
+            "[tour-shortcuts-xfce] the server edition runs XFCE and must show its guide"
+        );
     }
 }
