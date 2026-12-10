@@ -250,6 +250,28 @@ fn wait_until(mut condition: impl FnMut() -> bool) -> bool {
     condition()
 }
 
+/// Shows a page and waits until GTK has laid it out: the stack is
+/// allocated what this page measures (or the whole visible area) and the
+/// scroll range follows it. Right after the switch, sizes still describe the
+/// previous page.
+fn show_page(scroller: &gtk::ScrolledWindow, stack: &gtk::Stack, name: &str) {
+    stack.set_visible_child_name(name);
+    // Showing the page that is already visible requests no new layout.
+    stack.queue_resize();
+    let laid_out = || {
+        let mapped = stack
+            .visible_child()
+            .is_some_and(|page| page.is_mapped() && page.height() > 0);
+        let (needed, _, _, _) = stack.measure(gtk::Orientation::Vertical, stack.width());
+        let adjustment = scroller.vadjustment();
+        let expected = f64::from(needed).max(adjustment.page_size());
+        mapped
+            && (f64::from(stack.height()) - expected).abs() < 1.0
+            && (adjustment.upper() - expected).abs() < 1.0
+    };
+    assert!(wait_until(laid_out), "[tour-layout] {name} was never laid out");
+}
+
 /// The pages fit the default window, or show a scrollbar when they continue
 /// below; each page starts at its top. Called from the GTK test above: GTK
 /// can only be initialised on one thread, so there is one GTK test.
@@ -294,7 +316,7 @@ fn assert_pages_fit_or_show_a_scrollbar() {
         );
         let adjustment = scroller.vadjustment();
         for name in ["welcome", "shortcuts", "customization", "install"] {
-            stack.set_visible_child_name(name);
+            show_page(&scroller, &stack, name);
             let visible = adjustment.page_size();
             // What the scroller has to show for this page (measure is synchronous).
             let (needed, _, _, _) = stack.measure(gtk::Orientation::Vertical, stack.width());
@@ -320,7 +342,7 @@ fn assert_pages_fit_or_show_a_scrollbar() {
         }
 
         // A page scrolled to its end must not leave the next one half-scrolled.
-        stack.set_visible_child_name("shortcuts");
+        show_page(&scroller, &stack, "shortcuts");
         assert!(
             wait_until(|| adjustment.upper() > adjustment.page_size()),
             "[tour-layout] shortcuts was expected to continue below at {width}x{height}: {} px in {}",
@@ -330,7 +352,12 @@ fn assert_pages_fit_or_show_a_scrollbar() {
         adjustment.set_value(adjustment.upper());
         assert!(wait_until(|| adjustment.value() > 0.0));
         stack.set_visible_child_name("customization");
-        settle(100);
+        assert_eq!(
+            adjustment.value(),
+            0.0,
+            "[tour-layout] customization starts scrolled where shortcuts was left"
+        );
+        show_page(&scroller, &stack, "customization");
         assert_eq!(
             adjustment.value(),
             0.0,

@@ -108,13 +108,16 @@ selección vacía inicial de otro recorrido, la seguridad de la vista previa,
 los códigos 0/1/42/130, un error de arranque de yay y la conservación del
 autostart tras el fracaso. También abre la ventana a 840×620 y a 640×480: la
 bienvenida cabe entera con el tamaño por defecto, una página que sigue por
-debajo muestra una barra de desplazamiento visible y cada página empieza arriba.
-La regresión estática usa una PTY real con yay y los
-comandos de preparación simulados para comprobar la autenticación por
+debajo muestra una barra de desplazamiento visible y la página siguiente empieza
+arriba aunque la anterior estuviera desplazada. Como la barra ya no es overlay,
+ocupa sitio solo en las páginas que no caben, y el contenido centrado se mueve
+unos píxeles al pasar de una a otra.
+La regresión estática usa una PTY real con yay y los comandos de preparación
+simulados para comprobar la autenticación por
 `/dev/tty`, la entrada interactiva, el log de progreso y el informe exacto sin
 necesitar GTK ni privilegios.
-`scripts/test-tour.py` necesita `gtk4-broadwayd` y no lo ejecutan ni
-`./churros check` ni el CI: hay que lanzarlo a mano antes de tocar el Tour.
+`scripts/test-tour.py` necesita `gtk4-broadwayd`. `./churros check` no lo
+ejecuta; sí lo hacen `./churros test --gui` y `rust.yml`, en el contenedor.
 
 Estas pruebas verifican selección y manejo de resultados; no prueban descargas,
 resolución de dependencias o instalación real de los 37 paquetes. Sigue pendiente
@@ -122,7 +125,8 @@ comprobar Niri y XFCE en una ISO nueva con éxito, cancelación y reintento real
 y confirmar la limpieza de server.
 
 La página de atajos de Niri se comprueba contra el `config.kdl` que se envía
-en la ISO, tecla y acción (`spawn "foot"`, `close-window`…); muestra `Super + Return` para Foot, `Super + Space` para el lanzador
+en la ISO, tecla y acción (`spawn "foot"`, `close-window`…); muestra
+`Super + Return` para Foot, `Super + Space` para el lanzador
 de Noctalia, `Super + Shift + Space` para Fuzzel, además de Ajustes, centro de
 control, pantalla completa y la superposición de atajos. En XFCE, la guía se
 comprueba contra el XML de atajos que se envía con el perfil, también tecla y
