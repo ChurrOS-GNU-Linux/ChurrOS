@@ -65,14 +65,16 @@ fn performance_group() -> Group {
         None,
         None,
     ));
-    group.add(&Row::new(
-        "Feral GameMode",
-        Some("Optimización automática para juegos (prioridad de CPU/GPU)"),
-        Some("applications.svg"),
-        Some(&PowerService::gamemode_status()),
-        None,
-        None,
-    ));
+    if let Some(status) = PowerService::gamemode_status() {
+        group.add(&Row::new(
+            "Feral GameMode",
+            Some("Optimización automática para juegos (prioridad de CPU/GPU)"),
+            Some("applications.svg"),
+            Some(&status),
+            None,
+            None,
+        ));
+    }
     group
 }
 

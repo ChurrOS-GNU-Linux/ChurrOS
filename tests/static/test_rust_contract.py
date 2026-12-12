@@ -1465,3 +1465,18 @@ class HardwareDiagnosticsContract(unittest.TestCase):
                           f"[hardware-diagnostics:probe:{probe}]")
         self.assertIn("No se pudo comprobar en este sistema", service,
                       "[hardware-diagnostics:unknown-not-failure]")
+
+
+class GameModeAvailabilityContract(unittest.TestCase):
+    def test_gamemode_row_is_optional_and_status_errors_are_not_inactive(self):
+        page = testlib.read_text(ROOT / "rust/preferences/src/pages/power_profile.rs")
+        service = testlib.read_text(ROOT / "rust/preferences/src/services/power.rs")
+        self.assertIn(
+            "if let Some(status) = PowerService::gamemode_status()",
+            page,
+            "[gamemode-optional-row]",
+        )
+        self.assertIn("fn gamemode_status_from(output: &str)", service,
+                      "[gamemode-status-contract]")
+        self.assertIn('"No se pudo comprobar"', service,
+                      "[gamemode-status-contract]")

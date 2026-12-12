@@ -163,7 +163,7 @@ Páginas principales del sidebar, en orden: Sistema, Actualizaciones, Fecha y ho
 | `audio.rs` | (principal) | | Dispositivo y volumen de salida y micrófono |
 | `connectivity.rs` | (principal) | | Wi-Fi y Bluetooth |
 | `power.rs` | (principal) | | Resumen de energía |
-| ↳ `power_profile.rs` | `power` | | `powerprofilesctl` |
+| ↳ `power_profile.rs` | `power` | | `powerprofilesctl`; GameMode solo aparece cuando `gamemoded` está instalado; un error de estado se muestra como «No se pudo comprobar». |
 | ↳ `battery.rs` | `power` | | Estado y nivel de la batería |
 | ↳ `sleep.rs` | `power` | | Suspensión: Noctalia (`[idle.behavior.lock-and-suspend]`) o xfce4-power-manager (`inactivity-on-*`). Tapa: solo XFCE (`lid-action-on-*`); en Niri la decide logind |
 | `users.rs` | (principal) | | Cuenta y pantalla de inicio de sesión |
@@ -184,7 +184,7 @@ Páginas principales del sidebar, en orden: Sistema, Actualizaciones, Fecha y ho
 - **WaybarService** — `config.jsonc` + `style.css`; recarga relanzando Waybar o con `SIGUSR2`. `colors-waybar.css` (pywal) lo recoge Waybar por inotify, sin señal.
 - **DatetimeService** — `timedatectl` vía `churros-pkexec`.
 - **BackupService** — exporta e importa `churros-backup-*.tar.zst` (`settings.json` + dotfiles de niri, foot, fuzzel, mako, waybar, noctalia, fastfetch y el estado de Noctalia en `~/.local/state/noctalia`) y restablece desde `/usr/share/churros/defaults`.
-- **UpdateService** — comprobación/actualización asíncrona de paquetes (pacman, Flatpak y utilidades ChurrOS), temporizadores systemd y gestión de snapshots Btrfs vía `churros-snapshot`. Antes de actualizar, Ajustes permite desplegar los nombres y versiones detectados; un error de consulta se distingue de «sin actualizaciones». El registro informa si la transacción actualizó un kernel y, solo en ese caso, recomienda reiniciar. Los snapshots automáticos previos a transacciones de paquetes aplican a instalaciones Btrfs; el resto de sistemas de archivos no ofrece ese rollback.
+- **UpdateService** — comprobación/actualización asíncrona de paquetes (pacman, Flatpak y utilidades ChurrOS), temporizadores systemd y gestión de snapshots Btrfs vía `churros-snapshot`. Antes de actualizar, Ajustes permite desplegar los nombres/versiones detectados para pacman y Flatpak y la versión disponible de las utilidades de ChurrOS; un error de consulta se distingue de «sin actualizaciones». El registro informa si la transacción actualizó un kernel y, solo en ese caso, recomienda reiniciar. Los snapshots automáticos previos a transacciones de paquetes aplican a instalaciones Btrfs; el resto de sistemas de archivos no ofrece ese rollback.
 
 ### Valores por defecto
 
