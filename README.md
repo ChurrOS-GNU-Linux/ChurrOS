@@ -56,6 +56,8 @@ Este repositorio contiene el perfil de la ISO, el overlay del sistema Live, la c
 | Raspberry Pi Lite (`pi`) | aarch64 | labwc + Waybar | Experimental: sin build nightly ni ISO publicada |
 | Port de 32 bits | i686 | Ninguno (Niri y Noctalia no existen en Arch Linux 32) | Experimental: sin sesión gráfica ni instalador gráfico |
 
+Los requisitos medidos por edición y arquitectura, y lo que todavía no está probado en hardware físico, están en [Requisitos y compatibilidad comprobados](docs/hardware-requirements.md).
+
 ### Niri
 
 La edición predeterminada. Utiliza:
