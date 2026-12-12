@@ -1,0 +1,40 @@
+[[mutation]]
+name = "Calamares simulation: ext4 disappears from the installer choices"
+file = "installer/calamares/modules/partition.conf"
+find = "  - ext4"
+replace = "  - xfs"
+caught_by = "python3 -m unittest tests.static.test_calamares_config.CalamaresConfigTest.test_partition_firmware_scenarios_are_explicitly_modelled"
+expect = "[partition-scenario-filesystems]"
+why = "The scenario matrix must include ext4 because the real installer makes it selectable, with no Btrfs subvolumes or rollback."
+
+[[mutation]]
+name = "Calamares simulation: Btrfs root subvolume is changed"
+file = "installer/calamares/modules/mount.conf"
+find = '''    subvolume: /@
+'''
+replace = '''    subvolume: /@root
+'''
+caught_by = "python3 -m unittest tests.static.test_calamares_config.CalamaresConfigTest.test_partition_firmware_scenarios_are_explicitly_modelled"
+expect = "[partition-scenario-btrfs-layout]"
+why = "The modeled post-mount layout must track the actual @ root and @home subvolumes."
+
+[[mutation]]
+name = "Calamares simulation: disables hybrid GRUB bootloader installation"
+file = "installer/calamares/modules/bootloader.conf"
+find = "installHybridGRUB: true"
+replace = "installHybridGRUB: false"
+caught_by = "python3 -m unittest tests.static.test_calamares_config.CalamaresConfigTest.test_partition_firmware_scenarios_are_explicitly_modelled"
+expect = "[partition-scenario-hybrid-grub]"
+why = "x86_64 supports UEFI and BIOS; Calamares must install the hybrid GRUB path for the selected firmware."
+
+[[mutation]]
+name = "ISO x86_64 profile loses the real BIOS Syslinux boot mode"
+file = "archiso/profiledef.sh"
+find = '''  x86_64)
+    bootmodes=('bios.syslinux'
+               'uefi.grub')'''
+replace = '''  x86_64)
+    bootmodes=('uefi.grub')'''
+caught_by = "python3 -m unittest tests.static.test_calamares_config.CalamaresConfigTest.test_partition_firmware_scenarios_are_explicitly_modelled"
+expect = "[partition-scenario-bios:x86_64]"
+why = "The scenario matrix has to verify that the x86_64 source profile still exposes both the BIOS and UEFI paths."

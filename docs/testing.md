@@ -51,7 +51,7 @@ sistema a partir del repo:
 | `test_references.py` | Cada comando que lanza niri, un `.desktop`, XFCE, labwc, waybar, greetd, systemd, un hook de pacman, Calamares o una app Rust existe en la edición que lo lanza. |
 | `test_editions.py` | La matriz edición × arquitectura de `build.sh`, la higiene de las listas y los paquetes imprescindibles de cada edición. |
 | `test_systemd_units.py` | Unidades, enlaces `*.wants`, `services.sh` y hooks de pacman apuntan a cosas que existen; los `OnCalendar=`/`On*Sec=` de los temporizadores los entiende `systemd-analyze`. |
-| `test_calamares_config.py` | YAML estricto, orden de la secuencia, instancias `shellprocess`, comandos que parsean y scripts que existen; `post-install` quita la cuenta y el sudoers sin contraseña del Live (simulado). |
+| `test_calamares_config.py` | YAML estricto, orden de la secuencia, simulación de `fix-boot`/initramfs por arquitectura, escenarios de configuración fstab/subvolúmenes Btrfs/ext4 y perfil BIOS/UEFI; es modelo estático, no una instalación de Calamares en VM. |
 | `test_config_syntax.py` | JSON/JSONC, TOML, XML, `.desktop`, KDL, tema de GRUB y Plymouth parsean; cada entrada de arranque de la Live sabe encontrar el medio; la versión es la de `VERSION`. |
 | `test_rust_contract.py` | Binarios desplegados, assets, nombres de popups, `app-id` de las reglas de niri y opciones de los lanzadores. |
 | `test_build_dryrun.py` | `build.sh` completo con herramientas falsas para cada edición: lo que recibe mkarchiso y que el árbol queda limpio. |
@@ -60,6 +60,8 @@ sistema a partir del repo:
 | `test_harness.py` | Las funciones puras de `tests/iso`, `tests/vm` y `tests/mutations` (que solo corren con una ISO, con QEMU o en el job de mutaciones). |
 
 Una prueba concreta: `python3 -m unittest tests.static.test_references -v`.
+
+La matriz de `test_calamares_config.py` lee `partition.conf`, `mount.conf`, `fstab.conf`, `bootloader.conf`, `settings.conf` y `profiledef.sh`: modela las opciones Btrfs/ext4 y firmware que expone la configuración, el orden fstab → fix-boot → initcpio → GRUB y los subvolúmenes Btrfs. La simulación existente de `fix-boot` ejecuta comandos/presets reales en un root temporal por arquitectura. **No ejecuta Calamares, no genera un fstab final de disco ni sustituye `tests/vm/install_e2e.py`;** hoy la instalación real de QEMU que se exige es Niri x86_64, UEFI, Btrfs.
 
 Lo que todas comparten (ediciones, listas, `file_permissions`, crates, a qué
 paquete pertenece un comando) está en `tests/testlib.py`. Si un comando nuevo

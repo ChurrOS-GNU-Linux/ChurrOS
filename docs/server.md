@@ -140,6 +140,62 @@ ssh usuario@IP_DEL_SERVIDOR
 
 ---
 
+## Recuperar el acceso al servidor
+
+Esta guía es de **solo diagnóstico al principio**. No abras todos los puertos ni desactives UFW por SSH: podrías exponerte o perder la conexión. ChurrOS Server habilita SSH en `22/tcp` y permite ese puerto en UFW; `fail2ban` está instalado, pero no se configura ni activa automáticamente (ver [Qué activa y qué no](#qué-activa-y-qué-no)). Estos pasos están contrastados con la configuración y comandos del repositorio, pero **todavía requieren validación en una instalación Server real**.
+
+### 1. Comprueba que la dirección no cambió
+
+Desde una consola local del servidor:
+
+```sh
+ip -br address
+hostname -I
+nmcli device status
+```
+
+Si el router entrega direcciones por DHCP, revisa también la concesión/reserva del router y conecta a la dirección actual. `hostname -I` puede mostrar más de una dirección; usa la de la interfaz de la red a la que estás conectado.
+
+### 2. Revisa el listener, el servicio y los registros
+
+En consola local, sin cambiar el firewall:
+
+```sh
+sudo systemctl status sshd --no-pager
+sudo ss -lntp
+sudo journalctl -b -u sshd --no-pager -n 100
+sudo ufw status verbose
+```
+
+Busca `sshd` escuchando en el puerto 22 y una regla `22/tcp ALLOW`. En `journalctl`, revisa mensajes de configuración inválida, fallos al cargar claves o intentos denegados. No pegues logs públicos sin quitar usuarios, direcciones y otros datos privados.
+
+Si SSH no está activo, valida primero la configuración, luego inicia o reinicia solo ese servicio desde la consola local:
+
+```sh
+sudo sshd -t && sudo systemctl restart sshd
+sudo systemctl status sshd --no-pager
+```
+
+No reinicies ni recargues `sshd` si `sshd -t` informa errores; conserva el error y corrige el archivo de configuración. No cambies `PermitRootLogin` para recuperar una cuenta normal.
+
+### 3. Comprueba la huella de la clave de host
+
+Una reinstalación genera claves SSH de host nuevas, así que el cliente remoto puede avisar de que cambió la huella. **No borres el aviso ni aceptes la clave a ciegas.** En la consola local compara la huella publicada con la que muestra el cliente:
+
+```sh
+sudo ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+```
+
+Si el archivo no existe, consulta `/etc/ssh/` para la clave pública que el servidor ofrece; no compartas nunca la clave privada `ssh_host_*_key`. Solo después de verificar la huella por un canal de confianza, actualiza la entrada de `known_hosts` correspondiente.
+
+### 4. Si SSH ya no permite entrar
+
+Usa el teclado y monitor conectados al servidor: `configure-server` habilita `getty@tty1` en el sistema instalado. Desde ese login local revisa primero dirección, `sshd`, registros y `ufw` con los pasos anteriores. Una consola serie depende del firmware, la placa y su configuración, así que esta guía no supone que exista ni recomienda una velocidad de baudios universal. Si el equipo no tiene consola accesible, hará falta acceso físico o el mecanismo de recuperación que proporcione el proveedor; no se puede reparar una pérdida total de acceso por SSH desde la propia conexión perdida.
+
+Estos pasos describen una ruta de recuperación prevista, no una garantía de acceso remoto. La cobertura con `journalctl`, claves de host, reinicio de `sshd` y UFW debe confirmarse en un Server instalado y reiniciado antes de cerrar la issue #343.
+
+---
+
 ## Endurecimiento opcional
 
 El cortafuegos sí lo activa la edición (ver [Qué activa y qué no](#qué-activa-y-qué-no)). Lo que sigue es opcional: fail2ban no se habilita solo.

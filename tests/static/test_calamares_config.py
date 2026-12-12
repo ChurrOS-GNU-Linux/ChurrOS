@@ -1186,6 +1186,94 @@ class CalamaresConfigTest(unittest.TestCase):
                 findings.update(self.simulate_live_access_cleanup(arch, files, cleanup_conf, Path(tmp), category))
         testlib.assert_findings(self, category, findings)
 
+    def test_partition_firmware_scenarios_are_explicitly_modelled(self):
+        """Static/config model only: supported disk choices, boot paths and output contracts.
+
+        The cases below do not run Calamares or QEMU. Actual install/first boot
+        is only covered by tests/vm/install_e2e.py for Niri x86_64 UEFI+Btrfs.
+        """
+        partition = self.load(MODULES / "partition.conf")
+        mount = self.load(MODULES / "mount.conf")
+        fstab = self.load(MODULES / "fstab.conf")
+        bootloader = self.load(MODULES / "bootloader.conf")
+        settings = self.load(CALAMARES / "settings.conf")
+        sequence = [step for phase in settings.get("sequence", [])
+                    if isinstance(phase, dict) and "exec" in phase for step in phase["exec"]]
+
+        # The user may choose either filesystem. Model the fstab options and
+        # btrfs-only subvolume hooks from the real Calamares configs.
+        self.assertEqual(partition.get("defaultFileSystemType"), "btrfs",
+                         "[partition-scenario-default-btrfs]")
+        self.assertEqual(set(partition.get("availableFileSystemTypes", [])), {"btrfs", "ext4"},
+                         "[partition-scenario-filesystems]")
+        self.assertEqual(fstab.get("mountOptions", {}).get("btrfs"), "defaults,noatime,compress=zstd:1",
+                         "[partition-scenario-btrfs-fstab]")
+        self.assertEqual(fstab.get("mountOptions", {}).get("default"), "defaults,noatime",
+                         "[partition-scenario-ext4-fstab]")
+        btrfs_layout = {entry.get("mountPoint"): entry.get("subvolume")
+                        for entry in mount.get("btrfsSubvolumes", [])}
+        # Named test scenarios derived from the selectable Calamares filesystem
+        # values; this is a config model, not execution of Calamares' partition jobs.
+        scenarios = {
+            filesystem: {
+                "root_options": fstab["mountOptions"]["btrfs" if filesystem == "btrfs" else "default"],
+                "subvolumes": btrfs_layout if filesystem == "btrfs" else {},
+                "snapshot": filesystem == "btrfs",
+            }
+            for filesystem in partition["availableFileSystemTypes"]
+        }
+        self.assertEqual(scenarios["btrfs"]["subvolumes"], {"/": "/@", "/home": "/@home"},
+                         "[partition-scenario-btrfs-layout]")
+        self.assertEqual(scenarios["btrfs"]["snapshot"], True,
+                         "[partition-scenario-btrfs-snapshot]")
+        self.assertEqual(scenarios["ext4"]["subvolumes"], {},
+                         "[partition-scenario-ext4-no-subvolumes]")
+        self.assertEqual(scenarios["ext4"]["snapshot"], False,
+                         "[partition-scenario-ext4-no-snapshot]")
+        self.assertEqual(btrfs_layout, {"/": "/@", "/home": "/@home"},
+                         "[partition-scenario-btrfs-subvolumes]")
+        self.assertLess(sequence.index("fstab"), sequence.index("shellprocess@post-install"),
+                        "[partition-scenario-fstab-before-cleanup]")
+        self.assertLess(sequence.index("shellprocess@fix-boot"), sequence.index("initcpio"),
+                        "[partition-scenario-initramfs-after-fixboot]")
+        self.assertLess(sequence.index("grubcfg"), sequence.index("bootloader"),
+                        "[partition-scenario-grub-order]")
+        # Snapshot and /boot no-COW actions are conditional on the filesystem,
+        # so ext4 remains installable without inventing btrfs subvolumes.
+        boot_nocow = self.load(MODULES / "shellprocess-boot-nocow.conf")
+        commands = [command for command, _ in command_entries(boot_nocow.get("script")) if command]
+        self.assertTrue(any("findmnt -n -o FSTYPE -T" in command and "= btrfs" in command
+                            for command in commands),
+                        "[partition-scenario-boot-nocow-btrfs-only]")
+        cleanup = self.load(MODULES / "shellprocess-cleanup.conf")
+        cleanup_commands = [command for command, _ in command_entries(cleanup.get("script")) if command]
+        self.assertTrue(any("findmnt -t btrfs" in command and "snapshot" in command
+                            for command in cleanup_commands),
+                        "[partition-scenario-initial-snapshot-btrfs-only]")
+
+        # Firmware matrix is derived from profiledef, not inferred from a build.
+        profile = testlib.read_text(testlib.ROOT / "archiso/profiledef.sh")
+        for arch in INSTALLER_ARCHES:
+            block = re.search(rf"(?ms)^  {re.escape(arch)}\)\n(.*?)^    ;;", profile)
+            self.assertIsNotNone(block, f"[partition-scenario-profile:{arch}]")
+            modes = block.group(1)
+            if arch in ("x86_64", "i686"):
+                self.assertIn("bios.syslinux", modes,
+                              f"[partition-scenario-bios:{arch}]")
+                self.assertIn("uefi.grub", modes,
+                              f"[partition-scenario-uefi:{arch}]")
+            elif arch == "aarch64":
+                self.assertIn("uefi.grub", modes,
+                              f"[partition-scenario-uefi:{arch}]")
+                self.assertNotIn("bios.syslinux", modes,
+                                 f"[partition-scenario-no-bios-arm64:{arch}]")
+        self.assertTrue(bootloader.get("installHybridGRUB"),
+                        "[partition-scenario-hybrid-grub]")
+        self.assertTrue(bootloader.get("installEFIFallback"),
+                        "[partition-scenario-efi-fallback]")
+        self.assertIn("efiSystemPartition", partition,
+                      "[partition-scenario-efi-partition]")
+
     def test_server_and_install_verification_fail_closed(self):
         cleanup = self.load(CALAMARES / "modules/shellprocess-cleanup.conf")
         commands = [command for command, _ in command_entries(cleanup.get("script")) if command]

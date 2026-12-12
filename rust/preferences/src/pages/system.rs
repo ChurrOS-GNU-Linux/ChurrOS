@@ -126,6 +126,46 @@ pub fn build(navigator: gtk::Stack) -> Page {
 
     page.add(hardware.widget());
 
+    // Comprobaciones de hardware conservadoras basadas en sysfs. Sin red,
+    // escritura, reproducción de audio ni privilegios.
+    let mut checks = Group::new("Comprobación rápida");
+    let wifi = SystemService::wifi_diagnostic();
+    checks.add(&Row::new(
+        "Interfaz Wi-Fi",
+        Some(&wifi),
+        Some("connectivity.svg"),
+        None,
+        None,
+        None,
+    ));
+    let sound = SystemService::sound_diagnostic();
+    checks.add(&Row::new(
+        "Tarjetas de sonido",
+        Some(&sound),
+        Some("audio.svg"),
+        None,
+        None,
+        None,
+    ));
+    let batteries = SystemService::battery_diagnostic();
+    checks.add(&Row::new(
+        "Batería",
+        Some(&batteries),
+        Some("power.svg"),
+        None,
+        None,
+        None,
+    ));
+    checks.add(&Row::new(
+        "Alcance del diagnóstico",
+        Some("Muestra dispositivos registrados por el kernel; no prueba conexión, salida de audio ni el estado físico del equipo. Abre Conectividad, Audio o Energía para más detalles."),
+        Some("system.svg"),
+        None,
+        None,
+        None,
+    ));
+    page.add(checks.widget());
+
     // Acciones
     let mut actions = Group::new("Acciones");
 

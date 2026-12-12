@@ -16,6 +16,7 @@ Hay una [guía inicial de uso](user-guide.md) para probar, instalar, actualizar 
 | [Server](server.md) | Qué instala y qué activa la edición servidor, y qué tienes que configurar tú. |
 | [Login Greeter](login-greeter.md) | Pantalla de inicio de sesión (greetd + ReGreet): qué sesión arranca cada edición y dónde se configura. |
 | [Gráficos, GPU y laptops](hardware-graphics.md) | Drivers x86_64 incluidos, alcance de Vulkan/VA-API, límites de NVIDIA y diagnóstico en equipos reales. |
+| [Requisitos y compatibilidad comprobados](hardware-requirements.md) | Matriz por edición/arquitectura de arranques QEMU medidos y límites de lo que aún no está probado en equipos físicos. |
 
 Para preguntas y ayuda: [issues de GitHub](https://github.com/ChurrOS-GNU-Linux/ChurrOS/issues).
 
@@ -40,6 +41,7 @@ Para preguntas y ayuda: [issues de GitHub](https://github.com/ChurrOS-GNU-Linux/
 | [Build System](build-system.md) | Cómo se construye la ISO: ediciones, arquitecturas, contenedor y paquetes locales. |
 | [Migración de ArchISO](archiso-migration.md) | Plan de retirada segura de `customize_airootfs.sh`, actualmente obsoleto en upstream. |
 | [Boot](boot.md) | Arranque de la ISO (GRUB UEFI y Syslinux BIOS). |
+| [Medición del kernel](kernel-performance.md) | Protocolo repetible para comparar kernels en hardware físico; no presume mejoras ni resultados no medidos. |
 | [Installer](installer.md) | Calamares: configuración, secuencia y pasos propios de post-instalación. |
 | [Privileged Execution](privileged-execution.md) | Reglas polkit, `churros-pkexec` y los helpers que se ejecutan como root. |
 | [Live Services](live-services.md) | Servicios systemd, usuario y scripts del entorno Live. |

@@ -15,7 +15,9 @@ installer/calamares/            →  settings.conf, módulos y branding (slidesh
 branding/customize_airootfs.sh  →  instala el paquete de Calamares en la ISO durante el build
 ```
 
-La instalación es offline: `unpackfs` copia al disco el sistema del Live (squashfs y kernel). `netinstall` y `packages` no están en la secuencia; sus ficheros (`netinstall.conf`, `netinstall.yaml`, `packages.conf`) siguen en `installer/calamares/modules/` sin usarse. El repo `[churros]` (`Server = file:///root/packages`) no lo registra ningún paso de Calamares. Está declarado en `archiso/pacman.<arch>.conf`, que mkarchiso solo usa para pacstrap al construir la ISO: no está en el `/etc/pacman.conf` del Live (`tests/iso/check_iso.py` anota `pacman_conf_has_churros_repo`). Los paquetes locales (calamares, yay, wlogout, python-pywal, bazaar) llegan a la ISO por pacstrap. `post-install` retira el bloque `[churros]` si aparece en el sistema instalado.
+La instalación es offline: `unpackfs` copia al disco el sistema del Live (squashfs y kernel). `netinstall` y `packages` no están en la secuencia; sus ficheros (`netinstall.conf`, `netinstall.yaml`, `packages.conf`) siguen en `installer/calamares/modules/` sin usarse. Por tanto, **tener internet mientras se ejecuta Calamares no actualiza los paquetes ni descarga paquetes adicionales**: el primer arranque conserva las versiones que traía la ISO. La persona puede actualizar después de instalar, cuando el sistema tenga acceso a los repositorios, desde Ajustes o con `pacman -Syu`.
+
+El repo `[churros]` (`Server = file:///root/packages`) no lo registra ningún paso de Calamares. Está declarado en `archiso/pacman.<arch>.conf`, que mkarchiso solo usa para pacstrap al construir la ISO: no está en el `/etc/pacman.conf` del Live (`tests/iso/check_iso.py` anota `pacman_conf_has_churros_repo`). Los paquetes locales (calamares, yay, wlogout, python-pywal, bazaar) llegan a la ISO por pacstrap. `post-install` retira el bloque `[churros]` si aparece en el sistema instalado. La guía para usuarios está en [Instalar desde Calamares](user-guide.md).
 
 La parte propia son dos cosas.
 

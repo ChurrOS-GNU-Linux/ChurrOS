@@ -6,11 +6,11 @@
 
 ## Resumen
 
-**Path:** `rust/preferences/`
-**Binario:** `/usr/bin/churros-settings` (desplegado por `build-rust.sh`; app id `org.churros.preferences`)
-**Atajo:** `Mod+P` (Niri); `Super+I` / `Super+S` (XFCE)
-**Assets:** `/usr/share/churros/churros-settings/assets/` en la ISO; `rust/preferences/assets/` en desarrollo
-**Log:** $XDG_RUNTIME_DIR/churros/settings.log (stdout y stderr del proceso se redirigen ahí)
+**Path:** `rust/preferences/`  
+**Binario:** `/usr/bin/churros-settings` (desplegado por `build-rust.sh`; app id `org.churros.preferences`)  
+**Atajo:** `Mod+P` (Niri); `Super+I` / `Super+S` (XFCE)  
+**Assets:** `/usr/share/churros/churros-settings/assets/` en la ISO; `rust/preferences/assets/` en desarrollo  
+**Log:** `$XDG_RUNTIME_DIR/churros/settings.log` (stdout y stderr del proceso se redirigen ahí)
 
 - **Ventana:** 900×680 por defecto, redimensionable. Por debajo de 760 px de ancho el sidebar se colapsa.
 - **Barra de título:** `adw::HeaderBar` con los botones de ventana (cerrar, maximizar, minimizar) y un botón de menú que aparece en modo estrecho para mostrar u ocultar el sidebar.
@@ -137,7 +137,7 @@ Páginas principales del sidebar, en orden: Sistema, Actualizaciones, Fecha y ho
 
 | Archivo | Padre | Condición | Función |
 |---------|-------|-----------|---------|
-| `system.rs` | (principal) | | Versión, edición, sesión, kernel, CPU/GPU/memoria y comprobación conservadora de Wi‑Fi, sonido y batería desde sysfs. La ausencia de hardware opcional no se marca como avería; no prueba conexión, audio ni estado físico. |
+| `system.rs` | (principal) | | Versión, edición, sesión, kernel, CPU/GPU/memoria y comprobación conservadora de Wi-Fi, sonido y batería desde sysfs. La ausencia de hardware opcional no se marca como avería; no prueba conexión, audio ni estado físico. |
 | ↳ `backup.rs` | `system` | | Exportar, importar o restablecer la configuración |
 | ↳ `logs.rs` | `system` | Niri | Logs de Niri y validación del config |
 | `update.rs` | (principal) | | Actualizaciones (pacman, Flatpak, utilidades ChurrOS) y rollback Btrfs |
@@ -184,7 +184,7 @@ Páginas principales del sidebar, en orden: Sistema, Actualizaciones, Fecha y ho
 - **WaybarService** — `config.jsonc` + `style.css`; recarga relanzando Waybar o con `SIGUSR2`. `colors-waybar.css` (pywal) lo recoge Waybar por inotify, sin señal.
 - **DatetimeService** — `timedatectl` vía `churros-pkexec`.
 - **BackupService** — exporta e importa `churros-backup-*.tar.zst` (`settings.json` + dotfiles de niri, foot, fuzzel, mako, waybar, noctalia, fastfetch y el estado de Noctalia en `~/.local/state/noctalia`) y restablece desde `/usr/share/churros/defaults`.
-- **UpdateService** — comprobación/actualización asíncrona de paquetes (pacman, Flatpak y utilidades ChurrOS), temporizadores systemd y gestión de snapshots Btrfs vía `churros-snapshot`. Antes de actualizar, Ajustes permite desplegar los nombres/versiones detectados para pacman y Flatpak y la versión disponible de las utilidades de ChurrOS; un error de consulta se distingue de «sin actualizaciones». El registro informa si la transacción actualizó un kernel y, solo en ese caso, recomienda reiniciar. Los snapshots automáticos previos a transacciones de paquetes aplican a instalaciones Btrfs; el resto de sistemas de archivos no ofrece ese rollback.
+- **UpdateService** — comprobación y actualización asíncrona de paquetes (pacman, Flatpak y utilidades ChurrOS), temporizadores systemd y gestión de snapshots Btrfs vía `churros-snapshot`. Antes de actualizar, Ajustes permite desplegar los nombres y versiones detectados de los paquetes de pacman y Flatpak, así como la versión disponible de las utilidades de ChurrOS. Los errores de consulta se distinguen explícitamente del estado «sin actualizaciones». El registro informa si la transacción actualizó un kernel y recomienda reiniciar únicamente en ese caso. Los snapshots automáticos previos a las transacciones de paquetes están disponibles en instalaciones Btrfs; otros sistemas de archivos no ofrecen esta funcionalidad de rollback.
 
 ### Valores por defecto
 
@@ -194,7 +194,7 @@ Páginas principales del sidebar, en orden: Sistema, Actualizaciones, Fecha y ho
 
 ## Robustez
 
-- `logging.rs` escribe en $XDG_RUNTIME_DIR/churros/settings.log, redirige ahí stdout/stderr, ignora `SIGPIPE` y captura panics.
+- `logging.rs` escribe en `$XDG_RUNTIME_DIR/churros/settings.log`, redirige ahí stdout/stderr, ignora `SIGPIPE` y captura panics.
 - Recargas sin reiniciar la app: Niri (`niri msg action load-config-file`), Mako (`makoctl reload`), Waybar (relanzar o `SIGUSR2`), foot (`SIGUSR1`/`SIGUSR2`), tema y acento (CSS en caliente).
 - `ComboRow` es un `gtk::Box` (no hereda de `Button`, para no comerse los clics del dropdown).
 
