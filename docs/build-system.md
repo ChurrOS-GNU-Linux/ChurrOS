@@ -8,7 +8,7 @@ La ISO de ChurrOS se construye con ArchISO (`mkarchiso`) y un solo comando, `./c
    ├─ branding (os-release, tema GRUB)
    ├─ paquetes locales [churros] (Calamares, Bazaar, extras AUR)
    ├─ apps Rust (build-rust.sh)
-   └─ sudo mkarchiso  ->  out/ChurrOS-<fecha>-<arch>.iso
+   └─ sudo mkarchiso  ->  out/ChurrOS-&lt;fecha&gt;-&lt;arch&gt;.iso
 ```
 
 ## Uso
@@ -27,7 +27,7 @@ La ISO de ChurrOS se construye con ArchISO (`mkarchiso`) y un solo comando, `./c
 
 | Edición | Arquitecturas | Lista de paquetes | Sesión del Live (autologin de greetd) |
 |---------|---------------|-------------------|----------------------------------------|
-| `niri` | x86_64, aarch64, i686 | `archiso/packages.<arch>` | `niri` |
+| `niri` | x86_64, aarch64, i686 | `archiso/packages.&lt;arch&gt;` | `niri` |
 | `xfce` | x86_64 | `archiso/packages.xfce.x86_64` | `churros-xfce-session` |
 | `server` | x86_64 | `archiso/packages.server.x86_64` | `churros-xfce-session`: el XFCE solo está en el Live para el instalador y `configure-server` lo quita del sistema instalado |
 | `pi` | aarch64 | `archiso/packages.pi.aarch64` | `churros-pi-session` (labwc + Waybar) |
@@ -56,7 +56,7 @@ La salida de `build.sh` usa la misma numeración (`[0/5]` a `[5/5]` y, al final,
 
 ### 0. Edición
 
-- Si la edición no es `niri`, copia `archiso/packages.<edición>.<arch>` sobre `archiso/packages.<arch>` (guarda el original como `.orig`).
+- Si la edición no es `niri`, copia `archiso/packages.&lt;edición&gt;.&lt;arch&gt;` sobre `archiso/packages.&lt;arch&gt;` (guarda el original como `.orig`).
 - Escribe la edición en `archiso/airootfs/etc/churros-edition` (en todas las ediciones, también `niri`).
 - Reescribe `archiso/airootfs/etc/greetd/config.toml` (guarda el original como `.bak`): greeter `cage` + `regreet` y autologin del usuario `churros` en la sesión de la edición.
 
@@ -70,7 +70,7 @@ Hostname, logos y fondos no salen de este paso: están versionados en `archiso/a
 
 ### 2. Paquetes locales
 
-El repositorio local `[churros]` vive en `archiso/packages/` (x86_64 e i686) o en `archiso/packages/aarch64/`. `pacman.<arch>.conf` lo declara antes que `core` y `extra` con `Server = file:///root/packages`, así que sus paquetes tienen prioridad.
+El repositorio local `[churros]` vive en `archiso/packages/` (x86_64 e i686) o en `archiso/packages/aarch64/`. `pacman.&lt;arch&gt;.conf` lo declara antes que `core` y `extra` con `Server = file:///root/packages`, así que sus paquetes tienen prioridad.
 
 1. Borra los paquetes de Noctalia v4 que hubiera dejado un build anterior (`noctalia-qs`, `noctalia-shell`) y, en `archiso/packages/`, los `.pkg.tar.zst` de otra arquitectura.
 2. `scripts/build-calamares.sh` (salvo en i686): clona el PKGBUILD de Calamares del AUR, aplica `installer/patches/calamares-*.patch` y lo compila. Lo reutiliza si coinciden la versión de Python del host y el hash de los parches.
@@ -82,7 +82,7 @@ Los paquetes ya compilados se reconocen tanto en `.pkg.tar.zst` como en `.pkg.ta
 
 ### 3. Apps Rust
 
-`scripts/build-rust.sh` compila en release todo el workspace `rust/` (en el contenedor, en `CARGO_TARGET_DIR`). Copia a `archiso/airootfs/usr/bin/` los binarios de los crates con `deploy = true` y su carpeta `assets/` a `archiso/airootfs/usr/share/churros/<binario>/assets/`. El binario se llama como el `name` del crate (el crate `preferences` produce `churros-settings`).
+`scripts/build-rust.sh` compila en release todo el workspace `rust/` (en el contenedor, en `CARGO_TARGET_DIR`). Copia a `archiso/airootfs/usr/bin/` los binarios de los crates con `deploy = true` y su carpeta `assets/` a `archiso/airootfs/usr/share/churros/&lt;binario&gt;/assets/`. El binario se llama como el `name` del crate (el crate `preferences` produce `churros-settings`).
 
 ### 4. Limpieza del build anterior
 
@@ -91,12 +91,12 @@ Los paquetes ya compilados se reconocen tanto en `.pkg.tar.zst` como en `.pkg.ta
 ### 5. ISO
 
 ```bash
-sudo env CHURROS_ARCH=<arch> mkarchiso -v -w work -o out archiso
+sudo env CHURROS_ARCH=&lt;arch&gt; mkarchiso -v -w work -o out archiso
 ```
 
 Antes, el build crea el enlace `/root/packages` -> repositorio local, porque durante pacstrap `file:///root/packages` se resuelve contra la raíz del equipo y no contra el chroot. Sin `--container`, ese enlace queda en el `/root` del host mientras dura el build. En aarch64 aplica además `scripts/apply-aarch64-mkinitcpio.sh` y parchea `/usr/bin/mkarchiso` con `scripts/patch-mkarchiso-grubmodules.sh` (deja solo los módulos GRUB que Arch Linux ARM publica para `arm64-efi`). Por ambos motivos conviene `--container`.
 
-`profiledef.sh` elige con `CHURROS_ARCH` el `pacman.<arch>.conf`, la compresión y los modos de arranque:
+`profiledef.sh` elige con `CHURROS_ARCH` el `pacman.&lt;arch&gt;.conf`, la compresión y los modos de arranque:
 
 | Arquitectura | Arranque de la ISO | squashfs |
 |--------------|--------------------|----------|
@@ -108,11 +108,11 @@ mkarchiso copia `airootfs/`, instala encima los paquetes con pacstrap, ejecuta `
 
 ### 6. Resultado
 
-Se borra `work/` y `out/` vuelve a ser del usuario. La ISO se llama `out/ChurrOS-<AAAA.MM.DD>-<arch>.iso`, por ejemplo `out/ChurrOS-2026.10.22-x86_64.iso`: lleva fecha y arquitectura, pero no edición ni versión. Para publicarla hay que renombrarla (ver [Release](release.md)). Para probarla en QEMU: `./churros run` (ver [VM](vm.md)).
+Se borra `work/` y `out/` vuelve a ser del usuario. La ISO se llama `out/ChurrOS-&lt;AAAA.MM.DD&gt;-&lt;arch&gt;.iso`, por ejemplo `out/ChurrOS-2026.10.22-x86_64.iso`: lleva fecha y arquitectura, pero no edición ni versión. Para publicarla hay que renombrarla (ver [Release](release.md)). Para probarla en QEMU: `./churros run` (ver [VM](vm.md)).
 
 ### Limpieza al salir
 
-Un `trap` en `EXIT` deshace los cambios temporales aunque el build falle: desmonta lo que quede montado en `work/`, quita el enlace `/root/packages` si lo creó el build, restaura `packages.<arch>` y `greetd/config.toml`, borra de `archiso/airootfs/` `etc/churros-edition`, `root/customize_airootfs.sh`, `root/branding/`, `root/packages/`, `etc/calamares/`, `49-calamares.rules`, los binarios Rust y `usr/share/churros/grub-theme/`, y devuelve el preset de mkinitcpio de x86 (`apply-aarch64-mkinitcpio.sh restore`). Esas rutas se regeneran en cada build: editarlas a mano no sirve. Los assets que copia `build-rust.sh` se quedan. Git ignora los de welcome, settings, popup y control-center; los de `usr/share/churros/churros-tour/` están versionados y cada build los sobrescribe desde `rust/churros-tour/assets/`.
+Un `trap` en `EXIT` deshace los cambios temporales aunque el build falle: desmonta lo que quede montado en `work/`, quita el enlace `/root/packages` si lo creó el build, restaura `packages.&lt;arch&gt;` y `greetd/config.toml`, borra de `archiso/airootfs/` `etc/churros-edition`, `root/customize_airootfs.sh`, `root/branding/`, `root/packages/`, `etc/calamares/`, `49-calamares.rules`, los binarios Rust y `usr/share/churros/grub-theme/`, y devuelve el preset de mkinitcpio de x86 (`apply-aarch64-mkinitcpio.sh restore`). Esas rutas se regeneran en cada build: editarlas a mano no sirve. Los assets que copia `build-rust.sh` se quedan. Git ignora los de welcome, settings, popup y control-center; los de `usr/share/churros/churros-tour/` están versionados y cada build los sobrescribe desde `rust/churros-tour/assets/`.
 
 ## Contenedor
 
@@ -140,7 +140,7 @@ Para volver a registrar qemu-aarch64 con las banderas `F` y `C` (como root; `ech
 
 ```bash
 echo -1 | sudo tee /proc/sys/fs/binfmt_misc/qemu-aarch64
-echo ':qemu-aarch64:M::\x7fELF\x02\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\xb7\x00:\xff\xff\xff\xff\xff\xff\xff\x00\xff\xff\xff\xff\xff\xff\xff\xff\xfe\xff\xff\xff:/usr/bin/qemu-aarch64-static:FPOC' | sudo tee /proc/sys/fs/binfmt_misc/register
+echo ':qemu-aarch64:M::\x7fELF\x02\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\xb7\x00:\xff\xff\xff\xff\xff\xff\xff\x00\xff\xff\xff\xff\xff\xff\xff\xff\xfe\xff\xff\xff:/usr/bin/qemu-aarch64-static:FPOC' | sudo tee /proc/sys/fs/binfmt_misc/register
 ```
 
 Con `update-binfmts` (si existe `/usr/share/binfmts/qemu-aarch64`) o con systemd-binfmt (`/etc/binfmt.d/qemu-aarch64.conf`) el cambio es el mismo: las flags tienen que incluir `F` y `C`. `./churros doctor --arch arm64` muestra los comandos. `./install-deps.sh --arch arm64` instala qemu-user-static, pero no cambia las flags que haya dejado la distro.
@@ -149,7 +149,7 @@ Con `update-binfmts` (si existe `/usr/share/binfmts/qemu-aarch64`) o con systemd
 
 | Script | Cuándo se usa |
 |--------|---------------|
-| `build-churros-release.sh [x86_64\|aarch64\|i686]` | A mano, al publicar. Genera en `release/<arch>/` el bundle OTA `churros-utils-<versión>-<arch>.tar.zst`, sus copias por edición y `updates.json`. Compila para la arquitectura del equipo. Ver [Release](release.md). |
+| `build-churros-release.sh [x86_64\|aarch64\|i686]` | A mano, al publicar. Genera en `release/&lt;arch&gt;/` el bundle OTA `churros-utils-&lt;versión&gt;-&lt;arch&gt;.tar.zst`, sus copias por edición y `updates.json`. Compila para la arquitectura del equipo. Ver [Release](release.md). |
 | `build-i18n.sh` | A mano; `./churros build` no lo ejecuta. Regenera los `.mo` versionados en `archiso/airootfs/usr/share/locale/` a partir de `po/*.po`. Hoy ningún componente carga ese catálogo. |
 
 ## Limpiar
@@ -175,7 +175,7 @@ Quedan de un build interrumpido con `sudo`. `./churros clean` los borra.
 ```bash
 ./churros rust                 # contenedor Arch, igual que la CI
 ./churros rust --host          # en este equipo (Arch al día)
-./churros rust -p <crate>      # solo un crate
+./churros rust -p &lt;crate&gt;      # solo un crate
 ```
 
 ### `wrong architecture` en pacstrap
