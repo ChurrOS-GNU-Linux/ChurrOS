@@ -1,0 +1,65 @@
+name: Pi Lite experimental ISO
+
+# Manual build for maintainers and testers. A successful build/audit is not a
+# hardware boot test and does not make Raspberry Pi support stable.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pi-lite-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: false
+
+jobs:
+  build-audit:
+    name: Build and audit Pi Lite (aarch64)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    env:
+      CHURROS_CONTAINER_ENGINE: docker
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build experimental Pi Lite ISO
+        id: build
+        run: ./churros build --container --arch arm64 --edition pi
+
+      - name: Install ISO audit tools
+        timeout-minutes: 15
+        run: |
+          sudo apt-get update -o Acquire::Retries=3
+          sudo apt-get install -y -o Acquire::Retries=3 xorriso squashfs-tools
+
+      - name: Audit ISO content
+        run: |
+          mkdir -p out/reports
+          python3 tests/iso/check_iso.py out/*.iso --edition pi --report out/reports/pi-iso-content.json
+
+      - name: Upload audit report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: churros-pi-aarch64-reports-${{ github.sha }}
+          path: out/reports/
+          if-no-files-found: ignore
+          retention-days: 3
+
+      - name: Create checksum
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: out
+        run: sha256sum -- *.iso > SHA256SUMS
+
+      # Temporary CI artifact only: no release or public publication.
+      - name: Upload temporary ISO artifact
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: churros-pi-aarch64-iso-${{ github.sha }}
+          path: |
+            out/*.iso
+            out/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0

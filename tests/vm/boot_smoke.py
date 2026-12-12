@@ -617,6 +617,8 @@ def main() -> int:
     parser.add_argument("--gpu", choices=("auto", "virgl", "plain"), default="auto",
                         help="virgl da 3D al invitado (niri lo necesita); plain, virtio-vga sin 3D")
     parser.add_argument("--keep", action="store_true", help="no apagar la VM al terminar")
+    parser.add_argument("--headless-system-only", action="store_true",
+                        help="validar firmware/kernel/systemd/QGA y journal; no afirmar GUI ni capturar pantalla")
     args = parser.parse_args()
 
     iso = args.iso.resolve()
@@ -632,6 +634,10 @@ def main() -> int:
     timeout = args.timeout or (420 if vm.accel == "kvm" else 2400)
     report.facts["gpu"] = vm.gpu
     report.facts["accel"] = vm.accel
+    report.facts["validation_scope"] = (
+        "system-only: firmware, kernel, systemd, live services and guest agent; desktop/GUI not checked"
+        if args.headless_system_only else "full configured smoke checks, including desktop processes and display"
+    )
     print(f"== Arranque de {iso.name} ({arch}, {args.firmware}, {vm.accel.upper()}, espera {timeout:.0f} s)")
     print(f"   artefactos: {artifacts}")
     started = time.monotonic()
@@ -652,20 +658,23 @@ def main() -> int:
             report.check("edición conocida", False, f"{edition_name}/{arch} no está en testlib.EDITIONS")
             item = None
         check_system(agent, report, timeout)
-        if item and item.desktop is None:
+        if item and item.desktop is None and not args.headless_system_only:
             collect_memory_profile(agent, report, args.memory)
-        if item and item.desktop:
+        if item and item.desktop and not args.headless_system_only:
             uid = check_session(agent, report, item.desktop, timeout)
             check_user_units(agent, report, uid, timeout)
             collect_memory_profile(agent, report, args.memory)
             if item.desktop == "niri":
                 check_niri(agent, report, uid, timeout=min(timeout, 300))
         check_journal(agent, report, artifacts)
-        if item and item.desktop:
+        if item and item.desktop and not args.headless_system_only:
             check_screen(vm, report, artifacts)
             collect_idle_memory_profile(agent, report, args.memory)
             if item.desktop == "xfce":
                 check_xfce_locker(agent, report, uid)
+        elif args.headless_system_only:
+            report.check("alcance: arranque del sistema, sin validación de escritorio", True,
+                         report.facts["validation_scope"])
         agent.close()
         completed = True
     except Exception as exc:  # noqa: BLE001 - cualquier error tiene que acabar en report.json
