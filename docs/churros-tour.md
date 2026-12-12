@@ -106,20 +106,33 @@ simulados. No instala software ni se conecta a la sesión del escritorio.
 Verifica todas las casillas, los cuatro perfiles, el paso a Personalizado, la
 selección vacía inicial de otro recorrido, la seguridad de la vista previa,
 los códigos 0/1/42/130, un error de arranque de yay y la conservación del
-autostart tras el fracaso. La regresión estática usa una PTY real con yay y los
-comandos de preparación simulados para comprobar la autenticación por
+autostart tras el fracaso. También abre la ventana a 840×620 y a 640×480: la
+bienvenida cabe entera con el tamaño por defecto, una página que sigue por
+debajo muestra una barra de desplazamiento visible y la página siguiente empieza
+arriba aunque la anterior estuviera desplazada. Como la barra ya no es overlay,
+ocupa sitio solo en las páginas que no caben, y el contenido centrado se mueve
+unos píxeles al pasar de una a otra.
+La regresión estática usa una PTY real con yay y los comandos de preparación
+simulados para comprobar la autenticación por
 `/dev/tty`, la entrada interactiva, el log de progreso y el informe exacto sin
 necesitar GTK ni privilegios.
-`scripts/test-tour.py` necesita `gtk4-broadwayd` y no lo ejecutan ni
-`./churros check` ni el CI: hay que lanzarlo a mano antes de tocar el Tour.
+`scripts/test-tour.py` necesita `gtk4-broadwayd`. `./churros check` no lo
+ejecuta; sí lo hacen `./churros test --gui` y `rust.yml`, en el contenedor.
 
 Estas pruebas verifican selección y manejo de resultados; no prueban descargas,
 resolución de dependencias o instalación real de los 37 paquetes. Sigue pendiente
 comprobar Niri y XFCE en una ISO nueva con éxito, cancelación y reintento reales,
 y confirmar la limpieza de server.
 
-La página de atajos de Niri (`src/pages/shortcuts.rs`) muestra `Super + T`
-(terminal), `Super + D` (Fuzzel) y `Super + F` (pantalla completa), que no
-coinciden con `config.kdl`: allí la terminal es `Mod+Return`, los lanzadores
-`Mod+Space` (Noctalia) y `Mod+Shift+Space` (Fuzzel), y `Mod+F` maximiza la
-columna.
+La página de atajos de Niri se comprueba contra el `config.kdl` que se envía
+en la ISO, tecla y acción (`spawn "foot"`, `close-window`…); muestra
+`Super + Return` para Foot, `Super + Space` para el lanzador
+de Noctalia, `Super + Shift + Space` para Fuzzel, además de Ajustes, centro de
+control, pantalla completa y la superposición de atajos. En XFCE, la guía se
+comprueba contra el XML de atajos que se envía con el perfil: tecla, sección
+(`commands/custom` lanza un programa y `xfwm4/custom` una acción del gestor de
+ventanas) y valor. Los atajos comentados no cuentan, y una tecla de la guía no
+puede estar en las dos secciones. La edición server usa la misma guía XFCE. La ventana del Tour
+se puede redimensionar y sus páginas se pueden desplazar con una barra visible
+(no overlay), para que las acciones sigan disponibles en pantallas pequeñas; las teclas de los atajos se pueden
+seleccionar/copiar.

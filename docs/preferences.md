@@ -163,7 +163,7 @@ Páginas principales del sidebar, en orden: Sistema, Actualizaciones, Fecha y ho
 | `audio.rs` | (principal) | | Dispositivo y volumen de salida y micrófono |
 | `connectivity.rs` | (principal) | | Wi-Fi y Bluetooth |
 | `power.rs` | (principal) | | Resumen de energía |
-| ↳ `power_profile.rs` | `power` | | `powerprofilesctl` |
+| ↳ `power_profile.rs` | `power` | | `powerprofilesctl`; GameMode solo aparece cuando `gamemoded` está instalado; un error de estado se muestra como «No se pudo comprobar». |
 | ↳ `battery.rs` | `power` | | Estado y nivel de la batería |
 | ↳ `sleep.rs` | `power` | | Suspensión: Noctalia (`[idle.behavior.lock-and-suspend]`) o xfce4-power-manager (`inactivity-on-*`). Tapa: solo XFCE (`lid-action-on-*`); en Niri la decide logind |
 | `users.rs` | (principal) | | Cuenta y pantalla de inicio de sesión |

@@ -96,16 +96,12 @@ impl PowerService {
     }
 
     /// Estado del demonio de Feral GameMode (`gamemoded -s`, timeout 2 s).
-    pub fn gamemode_status() -> String {
+    /// `None` significa que no está instalado y la página debe ocultar la fila.
+    pub fn gamemode_status() -> Option<String> {
         if !churros_services::which("gamemoded") {
-            return "No instalado".to_string();
+            return None;
         }
-        // "gamemode is active" / "gamemode is inactive"
-        if run(&["gamemoded", "-s"]).contains("is active") {
-            "En ejecución".to_string()
-        } else {
-            "Inactivo (listo para juegos)".to_string()
-        }
+        Some(gamemode_status_from(&run(&["gamemoded", "-s"])).to_string())
     }
 
     /// True si hay una batería detectada (upower -e termina en "battery").
@@ -343,6 +339,29 @@ fn xfpm_set(key: &str, value: i64) -> bool {
         ),
         Some((0, _, _))
     )
+}
+
+fn gamemode_status_from(output: &str) -> &'static str {
+    if output.contains("is active") {
+        "En ejecución"
+    } else if output.contains("is inactive") {
+        "Inactivo (listo para juegos)"
+    } else {
+        "No se pudo comprobar"
+    }
+}
+
+#[cfg(test)]
+mod gamemode_tests {
+    use super::gamemode_status_from;
+
+    #[test]
+    fn reports_active_inactive_and_command_failure_distinctly() {
+        assert_eq!(gamemode_status_from("gamemode is active"), "En ejecución");
+        assert_eq!(gamemode_status_from("gamemode is inactive"), "Inactivo (listo para juegos)");
+        assert_eq!(gamemode_status_from(""), "No se pudo comprobar");
+        assert_eq!(gamemode_status_from("unexpected output"), "No se pudo comprobar");
+    }
 }
 
 #[cfg(test)]

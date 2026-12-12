@@ -557,6 +557,33 @@ class ServicesTest(unittest.TestCase):
                 f"[ananicy-profile-matrix:{item.id}] {reason}",
             )
 
+    def test_xfce_lock_path_uses_the_installed_screensaver_and_is_exercised_in_qemu(self):
+        """Super+L must invoke xflock4, and the smoke boot must query the real locked state."""
+        xfce_editions = [item for item in testlib.EDITIONS if item.desktop == "xfce"]
+        self.assertTrue(xfce_editions, "[xfce-locker-matrix]")
+        for item in xfce_editions:
+            packages = testlib.packages(item)
+            self.assertIn("xfce4-screensaver", packages,
+                          f"[xfce-locker-package:{item.id}]")
+            self.assertNotIn("light-locker", packages,
+                             f"[xfce-locker-no-light-locker:{item.id}]")
+        keyboard = testlib.AIROOTFS / "etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-keyboard-shortcuts.xml"
+        shortcuts = testlib.read_text(keyboard)
+        self.assertIn('&lt;Super&gt;l', shortcuts, "[xfce-locker-shortcut]")
+        self.assertIn('value="xflock4"', shortcuts, "[xfce-locker-shortcut]")
+        smoke = testlib.ROOT / "tests/vm/boot_smoke.py"
+        source = testlib.read_text(smoke)
+        self.assertIn('command = ["xflock4"] if action == "xflock4"', source,
+                      "[xfce-locker-boot-test]")
+        self.assertIn('xfce4-screensaver-command", action', source,
+                      "[xfce-locker-boot-test]")
+        self.assertIn('check_xfce_locker(agent, report, uid)', source,
+                      "[xfce-locker-boot-test]")
+        main = source[source.index("def main()") :]
+        self.assertLess(main.index("check_screen(vm, report, artifacts)"),
+                        main.index("check_xfce_locker(agent, report, uid)"),
+                        "[xfce-locker-capture-before-lock]")
+
     def test_live_enables_bluetooth(self):
         """Con bluez en la lista, la Live arranca bluetoothd.
 
