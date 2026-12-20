@@ -1,0 +1,22 @@
+# kpmcore 26.12 cambió typeForName() a nombres para mostrar ("Btrfs") y
+# Calamares 3.4.2 instaló ext4 en silencio en la ISO nocturna (2026-12-11).
+# El parche installer/patches/calamares-kpmcore-26.12.patch trae la
+# adaptación de upstream; estas mutaciones la quitan.
+
+[[mutation]]
+name = "Calamares: default filesystem looked up with kpmcore's translated names again"
+file = "installer/patches/calamares-kpmcore-26.12.patch"
+find = "+    if ( ( type = FileSystem::typeForUntranslatedName( fsName ) ) != FileSystem::Unknown )"
+replace = "+    if ( ( type = FileSystem::typeForName( fsName, fsLanguage ) ) != FileSystem::Unknown )"
+caught_by = "python3 -m unittest tests.static.test_calamares_kpmcore"
+expect = "[kpmcore-26.12-lookup]"
+why = "With kpmcore 26.12, typeForName(\"btrfs\") is Unknown and Calamares silently installs ext4: no Btrfs subvolumes, no snapshots, no rollback."
+
+[[mutation]]
+name = "Calamares: partition fs key handed to Python modules as a display name"
+file = "installer/patches/calamares-kpmcore-26.12.patch"
+find = "+        return FileSystem::untranslatedNameForType( t );"
+replace = "+        return FileSystem::nameForType( t, { QStringLiteral( \"C\" ) } );"
+caught_by = "python3 -m unittest tests.static.test_calamares_kpmcore"
+expect = "[kpmcore-26.12-fs-key]"
+why = "mount and fstab compare the fs key with \"btrfs\"; with \"Btrfs\" they skip the @ and @home subvolumes."

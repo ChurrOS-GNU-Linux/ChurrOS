@@ -1,0 +1,84 @@
+Backport of upstream Calamares support for kpmcore 26.12 (not in 3.4.2).
+
+kpmcore 26.12 (commit e6bbd51) made FileSystem::typeForName()/nameForType()
+use display names ("Btrfs", "FAT32", "Linux swap") and moved the stable
+lowercase ids to typeForUntranslatedName()/untranslatedNameForType().
+Calamares 3.4.2 still looks up "btrfs" with typeForName(), gets Unknown and
+silently installs ext4 ("defaultFileSystemType is bad ... using ext4"); it
+also hands display names to the Python modules in the partition "fs" key.
+
+Upstream:
+  d6d0b2b0f modules/partition: use typeForUntranslatedName (in v3.4.3)
+  201bcb812 [partition] Add support for kpmcore 26.12       (PR #2560)
+  bf32697da [zfs] Change zfs to use fs instead of fsName      (PR #2560)
+  273dba651 [mount] use luksMapperName instead of fsName      (PR #2560)
+
+Every hunk is guarded by WITH_KPMcore > 0x261100 or is version-neutral.
+Drop this file when the AUR calamares package ships a release with them.
+
+--- calamares-3.4.2/src/modules/partition/core/PartUtils.cpp
++++ calamares-3.4.2/src/modules/partition/core/PartUtils.cpp
+@@ -589,7 +589,11 @@
+ 
+     QStringList fsLanguage { QLatin1String( "C" ) };  // Required language list to turn off localization
+ 
++#if WITH_KPMcore > 0x261100
++    if ( ( type = FileSystem::typeForUntranslatedName( fsName ) ) != FileSystem::Unknown )
++#else
+     if ( ( type = FileSystem::typeForName( fsName, fsLanguage ) ) != FileSystem::Unknown )
++#endif
+     {
+         return fsName;
+     }
+--- calamares-3.4.2/src/libcalamares/partition/FileSystem.cpp
++++ calamares-3.4.2/src/libcalamares/partition/FileSystem.cpp
+@@ -78,7 +78,11 @@
+     case FileSystem::Type::ReiserFS:
+         return QStringLiteral( "reiserfs" );
+     default:
++#if WITH_KPMcore > 0x261100
++        return FileSystem::untranslatedNameForType( t );
++#else
+         return FileSystem::nameForType( t, { QStringLiteral( "C" ) } );
++#endif
+     }
+     QT_WARNING_POP
+ }
+--- calamares-3.4.2/src/libcalamares/partition/KPMTests.cpp
++++ calamares-3.4.2/src/libcalamares/partition/KPMTests.cpp
+@@ -76,7 +76,11 @@
+     fsNames.reserve( fstypes.count() );
+     for ( const auto t : fstypes )
+     {
++#if WITH_KPMcore > 0x261100
++        QString s = FileSystem::untranslatedNameForType( t );
++#else
+         QString s = FileSystem::nameForType( t, { "C" } );  // Untranslated
++#endif
+         cDebug() << Logger::SubEntry << s;
+         fsNames.append( s );
+     }
+--- calamares-3.4.2/src/modules/zfs/ZfsJob.cpp
++++ calamares-3.4.2/src/modules/zfs/ZfsJob.cpp
+@@ -202,7 +202,7 @@
+         }
+ 
+         // If it isn't a zfs partition, ignore it
+-        if ( pMap[ "fsName" ] != "zfs" )
++        if ( pMap[ "fs" ].toString() != "zfs" )
+         {
+             continue;
+         }
+--- calamares-3.4.2/src/modules/mount/main.py
++++ calamares-3.4.2/src/modules/mount/main.py
+@@ -346,8 +346,8 @@
+ 
+     # Find existing swap partitions that are part of the installation and enable them now
+     claimed_swap_partitions = [p for p in partitions if p["fs"] == "linuxswap" and p.get("claimed", False)]
+-    plain_swap = [p for p in claimed_swap_partitions if p["fsName"] == "linuxswap"]
+-    luks_swap = [p for p in claimed_swap_partitions if p["fsName"] == "luks" or p["fsName"] == "luks2"]
++    plain_swap = [p for p in claimed_swap_partitions if "luksMapperName" not in p]
++    luks_swap = [p for p in claimed_swap_partitions if "luksMapperName" in p]
+     swap_devices = [p["device"] for p in plain_swap] + ["/dev/mapper/" + p["luksMapperName"] for p in luks_swap]
+ 
+     enable_swap_partition(swap_devices)
