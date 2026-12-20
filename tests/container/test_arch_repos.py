@@ -267,6 +267,35 @@ def assumed(item: testlib.Edition) -> list[str]:
     return [arg for name in names for arg in ("--assume-installed", name)]
 
 
+UNSATISFIED = re.compile(r"unable to satisfy dependency '([^']+)' required by (\S+)")
+
+
+def unsatisfiable_roots(deps: list[str], metadata: dict[tuple[str, str], dict[str, list[str]]]) -> list[str]:
+    """Las dependencias que ningún paquete de los repos da, ni por nombre ni por provides.
+
+    pacman -Sp, con una sola dependencia imposible, descarta el paquete que
+    la pide y todo lo que depende de él, y no imprime nada: el resto son
+    consecuencias. ffmpeg pide librav1e.so=0-32 y rav1e solo da
+    librav1e.so=0.7-32: la raíz es esa, no las libavcodec.so de mpv. Solo se
+    comparan nombres y versiones con '=' (lo demás se da por resoluble).
+    """
+    offered: dict[str, set[str]] = {}
+    for fields in metadata.values():
+        for spec in [f"{fields['NAME'][0]}={fields.get('VERSION', [''])[0]}", *fields.get("PROVIDES", [])]:
+            dep, _, version = spec.partition("=")
+            offered.setdefault(dep, set()).add(version)
+    roots = []
+    for dep in deps:
+        name, op, version = re.match(r"([^<>=]+)(<=|>=|=|<|>)?(.*)", dep).groups()
+        versions = offered.get(name)
+        if versions is None:
+            roots.append(dep)
+        elif op == "=" and not any(v == version or ("-" not in version and v.rsplit("-", 1)[0] == version)
+                                   for v in versions):
+            roots.append(dep)
+    return list(dict.fromkeys(roots))
+
+
 @lru_cache(maxsize=None)
 def closure(item: testlib.Edition) -> Closure:
     source = repos(item.arch)
@@ -274,9 +303,21 @@ def closure(item: testlib.Edition) -> Closure:
     # --noconfirm acepta todos los miembros de un grupo, como pacstrap.
     result = source.pacman("-Sp", "--print-format", "PKG %n %r", *assumed(item), *targets)
     missing = tuple(re.findall(r"^error: target not found: (\S+)$", result.stderr, re.MULTILINE))
+    targets = [t for t in targets if t not in missing]
     if missing:
-        result = source.pacman("-Sp", "--print-format", "PKG %n %r", *assumed(item),
-                               *[t for t in targets if t not in missing])
+        result = source.pacman("-Sp", "--print-format", "PKG %n %r", *assumed(item), *targets)
+    # Una dependencia que nadie da deja el cierre vacío: se da por instalada
+    # (solo ella) para modelar el resto de la lista, y el fallo se informa
+    # abajo. Sin esto, un paquete roto en el repo salía como «bash no se
+    # instala» en las demás pruebas.
+    unsatisfied = UNSATISFIED.findall(result.stdout + result.stderr) if result.returncode != 0 else []
+    roots = unsatisfiable_roots([dep for dep, _ in unsatisfied], sync_metadata(item.arch)) if unsatisfied else []
+    if roots:
+        retry = source.pacman("-Sp", "--print-format", "PKG %n %r", *assumed(item),
+                              *[arg for dep in roots for arg in ("--assume-installed", dep)], *targets)
+        if retry.returncode == 0:
+            result = retry
+            unsatisfied = [(dep, package) for dep, package in unsatisfied if dep in roots]
     packages = {}
     for line in result.stdout.splitlines():
         fields = line.split()
@@ -289,9 +330,8 @@ def closure(item: testlib.Edition) -> Closure:
          f"pacstrap aborta con 'unresolvable package conflicts detected'")
         for first, second in fatal_conflicts(item.arch, packages)
     ]
-    if result.returncode != 0:
+    if unsatisfied or result.returncode != 0:
         output = result.stdout + result.stderr
-        unsatisfied = re.findall(r"unable to satisfy dependency '([^']+)' required by (\S+)", output)
         for dep, package in unsatisfied:
             dep_name = re.split(r"[<>=]", dep, maxsplit=1)[0]
             problems.append((f"repo-dep:{name}:{package}:{dep_name}",
