@@ -79,6 +79,17 @@ class ClosureRootCause(unittest.TestCase):
                          ["bash=5.3.20-2.0", "compat=1:2.0"],
                          "[closure-root-cause] un pkgrel o un epoch distinto no satisface '='")
 
+    def test_versions_compare_like_rpmvercmp(self):
+        equal = [("1.05", "1.5"), ("2:1.0-01", "2:1.0-1"), ("1.0.", "1.0.."), ("1.0a", "1.00a"), ("00:1", "1")]
+        different = [("1.0", "1.0a"), ("1..0", "1.0"), ("1.0", "1.0."), ("1.0.1", "1.0"), ("1a", "1b"),
+                     ("1.a", "1.1"), ("2:1.0", "1.0")]
+        for offered, wanted in equal:
+            self.assertTrue(repos.same_version(offered, wanted),
+                            f"[closure-rpmvercmp] libalpm da {offered} == {wanted}")
+        for offered, wanted in different:
+            self.assertFalse(repos.same_version(offered, wanted),
+                             f"[closure-rpmvercmp] libalpm da {offered} != {wanted}")
+
     def test_closure_keeps_the_rest_of_the_list(self):
         fake = FakeRepos()
         item = SimpleNamespace(arch="i686", package_list="archiso/packages.i686")
