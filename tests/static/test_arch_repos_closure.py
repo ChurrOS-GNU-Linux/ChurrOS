@@ -52,7 +52,7 @@ class FakeRepos:
 
     def pacman(self, *args: str, **_):
         self.calls.append(args)
-        if "librav1e.so=0-32" in args:
+        if any(pair == ("--assume-installed", "librav1e.so=0-32") for pair in zip(args, args[1:])):
             out = "".join(f"PKG {n} {r}\n" for n, r in
                           [("bash", "core"), ("linux", "core"), ("ffmpeg", "extra"), ("firefox", "extra")])
             return subprocess.CompletedProcess(args, 0, out, "")
@@ -70,8 +70,14 @@ class ClosureRootCause(unittest.TestCase):
                          "[closure-root-cause] libavcodec.so=59-32 lo da ffmpeg; solo librav1e.so=0-32 no lo da nadie")
 
     def test_version_without_pkgrel_matches(self):
-        self.assertEqual(repos.unsatisfiable_roots(["bash=5.3.20", "bash>=9"], METADATA), [],
-                         "[closure-root-cause] '=' sin pkgrel y otros operadores no son raíces")
+        metadata = {**METADATA, ("extra", "compat"): desc("compat", "2.0-1.0", "libcompat.so=1.5")}
+        self.assertEqual(repos.unsatisfiable_roots(["bash=5.3.20", "bash>=9", "libcompat.so=1.5-1",
+                                                    "compat=0:2.0"], metadata), [],
+                         "[closure-root-cause] como libalpm: el pkgrel cuenta solo si lo llevan las dos "
+                         "versiones, epoch ausente es 0, y otros operadores no son raíces")
+        self.assertEqual(repos.unsatisfiable_roots(["bash=5.3.20-2.0", "compat=1:2.0"], metadata),
+                         ["bash=5.3.20-2.0", "compat=1:2.0"],
+                         "[closure-root-cause] un pkgrel o un epoch distinto no satisface '='")
 
     def test_closure_keeps_the_rest_of_the_list(self):
         fake = FakeRepos()

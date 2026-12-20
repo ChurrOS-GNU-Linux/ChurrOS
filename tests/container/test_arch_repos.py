@@ -290,10 +290,20 @@ def unsatisfiable_roots(deps: list[str], metadata: dict[tuple[str, str], dict[st
         versions = offered.get(name)
         if versions is None:
             roots.append(dep)
-        elif op == "=" and not any(v == version or ("-" not in version and v.rsplit("-", 1)[0] == version)
-                                   for v in versions):
+        elif op == "=" and not any(same_version(v, version) for v in versions):
             roots.append(dep)
     return list(dict.fromkeys(roots))
+
+
+def same_version(offered: str, wanted: str) -> bool:
+    """Igualdad de versiones como libalpm (version.c, alpm_pkg_vercmp): epoch
+    ausente es 0 y el pkgrel solo cuenta si las dos versiones lo llevan."""
+    def split(text: str) -> tuple[str, str, str | None]:
+        epoch, _, rest = text.rpartition(":")
+        version, _, release = rest.partition("-")
+        return epoch or "0", version, release or None
+    (e1, v1, r1), (e2, v2, r2) = split(offered), split(wanted)
+    return e1 == e2 and v1 == v2 and (r1 is None or r2 is None or r1 == r2)
 
 
 @lru_cache(maxsize=None)
