@@ -187,13 +187,15 @@ if [ "$RUN_UPGRADE" -eq 1 ]; then
     }
 
     # La clave desechable se genera en el contenedor, como el bundle: minisign
-    # no tiene por qué estar en el equipo.
+    # no tiene por qué estar en el equipo. -E: desde minisign 2.0, -G crea
+    # claves SLH-DSA y el minisign 0.12 de la versión instalada las rechaza
+    # («Unsupported signature algorithm»); la clave oficial también es Ed25519.
     build_test_bundle() {
         local ota=out/ota-e2e
         rm -rf "$ota"
         mkdir -p "$ota/clave"
         if churros_in_container; then
-            minisign -G -W -f -p "$ota/clave/e2e.pub" -s "$ota/clave/e2e.key" >/dev/null
+            minisign -G -E -W -f -p "$ota/clave/e2e.pub" -s "$ota/clave/e2e.key" >/dev/null
             CHURROS_RELEASE_SECRET_KEY="$ota/clave/e2e.key" CHURROS_RELEASE_OUT="$PWD/$ota" \
                 bash scripts/build-churros-release.sh x86_64
         else
@@ -201,7 +203,7 @@ if [ "$RUN_UPGRADE" -eq 1 ]; then
             source scripts/lib/container.sh
             container_engine_init
             container_ensure_image
-            container_run -- minisign -G -W -f -p "$ota/clave/e2e.pub" -s "$ota/clave/e2e.key" >/dev/null
+            container_run -- minisign -G -E -W -f -p "$ota/clave/e2e.pub" -s "$ota/clave/e2e.key" >/dev/null
             container_run -e "CHURROS_RELEASE_SECRET_KEY=$ota/clave/e2e.key" \
                 -e "CHURROS_RELEASE_OUT=/churros/$ota" -- bash scripts/build-churros-release.sh x86_64
         fi

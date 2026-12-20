@@ -36,7 +36,7 @@ Calidad antes que cantidad: solo entra lo que alguien puede mantener, con su doc
 Sencillez: si un paquete de Arch o un componente que ChurrOS ya trae resuelve el problema, se configura ese en lugar de escribir uno propio. Las mejoras se envían al proyecto original cuando se puede.
 
 - **Pregunta:** ¿está comprobado, y escrito en el issue o en el PR, que ningún paquete de Arch ni componente que ya trae ChurrOS cubre esto?
-- **Ejemplo:** el instalador es Calamares con el branding de ChurrOS y dos parches (`installer/patches/`), no un instalador escrito desde cero. En sentido contrario, `churros-popup` y `churros-control-center` repiten lo que hace el centro de control de Noctalia; desde el commit ecdf0df (octubre de 2026) la sesión Niri ya no les asigna atajo (comentario en `config.kdl`, issue #134).
+- **Ejemplo:** el instalador es Calamares con el branding de ChurrOS y tres parches (`installer/patches/`), no un instalador escrito desde cero. En sentido contrario, `churros-popup` y `churros-control-center` repiten lo que hace el centro de control de Noctalia; desde el commit ecdf0df (octubre de 2026) la sesión Niri ya no les asigna atajo (comentario en `config.kdl`, issue #134).
 
 ### 5. Experiencia coherente
 

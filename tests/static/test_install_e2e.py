@@ -290,6 +290,19 @@ class UpgradeTls(unittest.TestCase):
                           "[e2e-tls-pkcs1-sha256]")
 
 
+class UpgradeKey(unittest.TestCase):
+    """[e2e-upgrade-key] La clave desechable la usa el minisign de la versión instalada."""
+
+    def test_throwaway_key_is_ed25519(self):
+        source = (Path(__file__).resolve().parents[2] / "scripts/cli/test.sh").read_text()
+        keygens = re.findall(r"minisign -G\b[^\n]*", source)
+        self.assertGreaterEqual(len(keygens), 2, "[e2e-upgrade-key-ed25519] falta la generación de la clave")
+        for keygen in keygens:
+            self.assertIn(" -E ", f" {keygen} ",
+                          "[e2e-upgrade-key-ed25519] minisign >= 2.0 genera SLH-DSA sin -E y el minisign 0.12 "
+                          f"de la 1.6 instalada falla con «Unsupported signature algorithm»: {keygen}")
+
+
 class PreviousIso(unittest.TestCase):
     """[e2e-upgrade-iso] La ISO anterior de ./churros test --upgrade se comprueba
     con la suma de su release de GitHub antes de usarla."""

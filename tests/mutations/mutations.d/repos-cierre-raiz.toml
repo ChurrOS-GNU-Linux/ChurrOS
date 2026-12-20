@@ -1,0 +1,23 @@
+# Con una dependencia rota en el repo (rav1e/ffmpeg en Arch Linux 32, 2026-12),
+# pacman -Sp no imprimía nada y el cierre salía vacío: 32 hallazgos falsos
+# («bash no se instala») tapaban la causa. Esta mutación quita el reintento.
+
+[[mutation]]
+name = "test_arch_repos: una dependencia rota vuelve a vaciar el cierre de la lista"
+file = "tests/container/test_arch_repos.py"
+find = '''    if roots:
+        retry ='''
+replace = '''    if False:
+        retry ='''
+caught_by = "python3 -m unittest tests.static.test_arch_repos_closure"
+expect = "[closure-root-cause]"
+why = "Sin el reintento, un paquete roto en el repo se informa como decenas de paquetes base que no se instalan y la causa real queda escondida."
+
+[[mutation]]
+name = "test_arch_repos: los números de versión se comparan como texto (1.05 != 1.5)"
+file = "tests/container/test_arch_repos.py"
+find = "if (int(seg1) != int(seg2)) if seg1.isdigit() else seg1 != seg2:"
+replace = "if seg1 != seg2:"
+caught_by = "python3 -m unittest tests.static.test_arch_repos_closure"
+expect = "[closure-rpmvercmp]"
+why = "libalpm compara los tramos numéricos sin ceros a la izquierda; como texto, un provides válido saldría como dependencia rota."
