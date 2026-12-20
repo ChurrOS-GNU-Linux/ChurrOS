@@ -1,0 +1,22 @@
+# minisign 2.0 (Arch, 2026-12-06) genera claves SLH-DSA con -G. La prueba de
+# actualización firma y verifica con el minisign 0.12 de la 1.6 instalada,
+# que las rechaza con «Unsupported signature algorithm»: la ISO nocturna de
+# niri falló cada día desde entonces. Estas mutaciones quitan -E.
+
+[[mutation]]
+name = "e2e OTA: throwaway key generated in the container without -E"
+file = "scripts/cli/test.sh"
+find = "container_run -- minisign -G -E -W"
+replace = "container_run -- minisign -G -W"
+caught_by = "python3 -m unittest tests.static.test_install_e2e.UpgradeKey"
+expect = "[e2e-upgrade-key-ed25519]"
+why = "An SLH-DSA key cannot be used by the minisign 0.12 of the installed 1.6, so the upgrade test stops before serving the bundle."
+
+[[mutation]]
+name = "e2e OTA: throwaway key generated inside the build container without -E"
+file = "scripts/cli/test.sh"
+find = "            minisign -G -E -W"
+replace = "            minisign -G -W"
+caught_by = "python3 -m unittest tests.static.test_install_e2e.UpgradeKey"
+expect = "[e2e-upgrade-key-ed25519]"
+why = "Same failure when ./churros test --upgrade already runs inside the build container."
