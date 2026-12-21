@@ -289,7 +289,7 @@ Durante la construcción, ChurrOS usa un repositorio local de paquetes, `[churro
 
 El objetivo a largo plazo es disponer de un repositorio oficial de paquetes de ChurrOS.
 
-Cada edición tiene su lista de paquetes en `archiso/`: `packages.x86_64` (Niri), `packages.xfce.x86_64`, `packages.server.x86_64`, `packages.aarch64` (Niri en ARM), `packages.pi.aarch64` y `packages.i686`. Hay un único perfil archiso: `./churros build` pone la lista de la edición en lugar de la de Niri. La lista i686 se limita a lo que empaqueta Arch Linux 32: faltan Niri, Noctalia, Bazaar (y webkitgtk-6.0/glycin) y `polkit-qt6` (necesario para Calamares). XFCE y servidor no tienen lista para i686.
+Cada edición tiene su lista de paquetes en `archiso/`: `packages.x86_64` (Niri), `packages.xfce.x86_64`, `packages.server.x86_64`, `packages.aarch64` (Niri en ARM), `packages.pi.aarch64` y `packages.i686`. Hay un único perfil archiso: `./churros build` pone la lista de la edición en lugar de la de Niri. La lista i686 se limita a lo que empaqueta Arch Linux 32: faltan Niri, Noctalia, Bazaar (y webkitgtk-6.0/glycin) y `polkit-qt6` (necesario para Calamares). Tampoco lleva Firefox, mpv, ffmpeg, `gst-libav` ni `gst-plugins-bad` mientras el ffmpeg de Arch Linux 32 pida un rav1e que ya no está (ver la cabecera de `archiso/packages.i686`). XFCE y servidor no tienen lista para i686.
 
 ---
 
