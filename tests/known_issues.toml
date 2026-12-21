@@ -85,9 +85,3 @@ note = "SC2046 en la linea 34. La expansion `$(pacman -Qq | grep -- '-keyring$')
 [[issue]]
 id = "shellcheck:scripts/lib/cluster.sh:SC2087"
 note = "SC2087 en las lineas 96 y 139. La expansion en el cliente es lo que se busca: el heredoc construye un script que se envia por ssh con los valores del host local ya interpolados (rutas del proyecto, lista de nodos). Poner EOF entre comillas haria que se expandiera en el servidor, que es justo lo que no se quiere. Ver docs/auditoria.md V1."
-
-# --- tests/container/test_arch_repos.py (Arch Linux 32, i686) ---
-
-[[issue]]
-id = "repo-dep:packages.i686:ffmpeg:librav1e.so"
-note = "Fallo de Arch Linux 32, no de la lista: el 2026-12-08 (la última prueba verde es del 07) subió rav1e 0.6.6 -> 0.7.1 en [extra] (ahora da librav1e.so=0.7-32) sin recompilar ffmpeg 2:5.1.2-1.0 ni ffmpeg4.4, que siguen pidiendo librav1e.so=0-32 (en https://archive.archlinux32.org/repos/2026/12/09/i686/extra/ ya está 0.7.1; en el CI falla desde el run 48142177578). Hoy pacstrap de packages.i686 falla: firefox, mpv, gst-libav y gst-plugins-bad (vía chromaprint) arrastran ffmpeg. [testing] y [staging] no traen un ffmpeg recompilado. Ningún workflow construye la ISO i686. Opciones: esperar a que Arch Linux 32 recompile ffmpeg (la prueba pedirá borrar esta entrada), llevar rav1e 0.6.6 en el repo local para i686 o quitar de packages.i686 lo que depende de ffmpeg."

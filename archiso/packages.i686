@@ -15,6 +15,12 @@
 #     por eso no se integra en la ISO i686).
 #   - bcachefs-tools, openpgp-card-tools, awww.
 #
+# Quitados mientras Arch Linux 32 no recompile ffmpeg (sí existen allí, pero no
+# se pueden instalar): ffmpeg, firefox, mpv, gst-libav y gst-plugins-bad. El
+# 2026-12-08 subió rav1e a 0.7.1 (librav1e.so=0.7) y ffmpeg 2:5.1.2-1.0 y
+# ffmpeg4.4 (este, vía chromaprint) siguen pidiendo librav1e.so=0, así que
+# pacstrap falla con cualquiera de ellos. Vuelven cuando ffmpeg pida 0.7.
+#
 # Los extras AUR (yay, wlogout, python-pywal) se resuelven desde el repo local
 # [churros]: compílalos para i686 en un host archlinux32 (makepkg).
 alsa-utils
@@ -197,7 +203,6 @@ ddcutil
 ttf-jetbrains-mono
 ttf-nerd-fonts-symbols-mono
 otf-font-awesome
-firefox
 pavucontrol
 network-manager-applet
 swaybg
@@ -226,13 +231,9 @@ papirus-icon-theme
 adwaita-icon-theme
 fastfetch
 
-# Multimedia base
-ffmpeg
-mpv
+# Multimedia base (sin ffmpeg, mpv, gst-libav ni gst-plugins-bad: ver cabecera)
 gst-plugins-good
-gst-plugins-bad
 gst-plugins-ugly
-gst-libav
 
 # Impresión
 cups
