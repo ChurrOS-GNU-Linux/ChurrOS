@@ -1,46 +1,62 @@
 # Migración de ChurrOS (Arch) a ChurrOS 2.0 (Debian)
 
-**Estado: diseño, no implementado.** Este documento describe cómo llevar a los usuarios de ChurrOS basado en Arch (1.x) a ChurrOS 2.0 basado en Debian 13, usando el sistema de actualizaciones como canal. Nada de esto existe todavía; antes de escribir código hace falta un issue aprobado según [Principios](principios.md) (el asistente cuenta como programa nuevo) y revisión humana ajena al autor de todo lo que toque código privilegiado (`churros-update-utils`, reglas polkit, instalador).
+**Estado: diseño, no implementado.** Describe cómo llevar a los usuarios de ChurrOS basado en Arch (1.x) a ChurrOS 2.0 basado en Debian 13 desde **Ajustes > Actualizaciones**, como si fuera una actualización más. Antes de escribir código hace falta un issue aprobado según [Principios](principios.md) (cuenta como programa nuevo) y revisión humana ajena al autor de todo lo que toque código privilegiado (`churros-update-utils`, reglas polkit).
 
-## Por qué no es una actualización normal
+## Experiencia de usuario
 
-El bundle OTA ([Release](release.md#7-bundle-ota)) solo puede escribir las rutas de `ALLOWED_PREFIXES` y `ALLOWED_FILES` de `churros-update-utils` (`usr/bin/churros-*`, `usr/local/bin/churros-*`, `usr/share/churros/`, `etc/churros-version`, `etc/churros-edition` y el hook de snapshot). Cambiar kernel, libc, systemd y gestor de paquetes queda fuera, y pacman y dpkg no comparten base de datos. Convertir `/` en caliente con `debootstrap` no tiene rollback, así que se descarta.
+1. En Ajustes > Actualizaciones aparece "ChurrOS 2.0 (Debian)" **solo en la edición niri** por ahora. El timer diario solo avisa, como cualquier actualización ([#142](https://github.com/ChurrOS-GNU-Linux/ChurrOS/issues/142)).
+2. **Nunca se instala sola.** El usuario la acepta con un botón y un diálogo que dice qué cambia (la base del sistema, no sus datos), cuánto espacio necesita y cuánto tarda. Pide su contraseña por `pkexec`, como cualquier actualización.
+3. La instalación usa la misma pantalla y la misma barra de progreso que una actualización normal. Por debajo se construye el sistema Debian mientras el Arch sigue funcionando.
+4. Al terminar, "Reiniciar ahora". El equipo arranca en ChurrOS Debian con sus datos, su usuario, su red y sus personalizaciones.
 
-Lo que sí hace el sistema de actualizaciones es lo difícil de distribuir con seguridad: manifiesto firmado con minisign, comprobación de `arch`, SHA-256, solo versiones más nuevas y snapshot previo. La migración reutiliza todo eso y cambia únicamente **qué se hace con el artefacto verificado**: en vez de extraerlo sobre `/usr`, se deja listo para reinstalar conservando `/home`.
+## Por qué sí se puede, y por qué no con el bundle OTA
 
-## Idea central
+El bundle OTA ([Release](release.md#7-bundle-ota)) solo escribe las rutas de `ALLOWED_PREFIXES` y `ALLOWED_FILES` de `churros-update-utils`. No sirve para cambiar de distro y su lista **no se amplía**. La migración es otro artefacto, con su propio manifiesto, que reutiliza lo difícil: firma minisign, comprobación de `arch`, SHA-256 y snapshot previo.
 
-Las instalaciones de ChurrOS usan btrfs con subvolúmenes `@` (raíz) y `@home` (`installer/calamares/modules/mount.conf`). Eso permite **reemplazar `@` y conservar `@home`** en el mismo disco, sin copiar datos:
+Lo que la hace segura es que **no se convierte `/` en caliente**. Se construye una raíz Debian nueva al lado, en un subvolumen btrfs, y se arranca una sola vez a prueba. Las instalaciones usan btrfs con `@` y `@home` ([mount.conf](../installer/calamares/modules/mount.conf)), así que `@home` se comparte y no se copia.
 
-1. Se arranca la ISO Debian 2.0 (live-boot, `findiso=`) desde un fichero guardado en el propio disco.
-2. Calamares corre en modo migración: crea un subvolumen nuevo para la raíz Debian, conserva `@home` y deja el `@` de Arch como `@arch-old`.
-3. GRUB ofrece las dos raíces. Si Debian no arranca, se elige "ChurrOS (Arch, anterior)".
+## Cómo funciona por debajo
 
-Sin esa estructura (ext4, particionado manual, `@home` ausente) no se migra en el sitio: el asistente ofrece solo copia a disco externo y reinstalación manual.
+Todo lo hace `churros-update-utils migrate` como root, con el Arch en marcha. Hasta el reinicio el sistema Arch no se modifica, salvo un subvolumen nuevo y una entrada de arranque.
 
-## Fases
+| Paso | Qué hace | Si falla |
+|------|----------|----------|
+| 1. Comprobar | Edición niri, x86_64, `/` btrfs con `@` y `@home`, UEFI, sin cifrado de disco, espacio libre (`min_free_mb`), AC o batería suficiente, red. | No empieza y dice qué bloquea. |
+| 2. Descargar | `migration.json` con firma minisign; luego el rootfs Debian (la imagen que ya genera Cubic, en `squashfs`) y su SHA-256. Se guarda con `chattr +C +m`. | Se borra lo descargado. |
+| 3. Snapshot | Snapshot de solo lectura de `@home` y del `@` de Arch. | No se instala nada (como hoy). |
+| 4. Raíz nueva | Crea el subvolumen `@debian` y descomprime el rootfs. Sin red ni `debootstrap`. | Se borra `@debian`. |
+| 5. Adaptar | Carga la identidad y la configuración del equipo en `@debian` (ver abajo). | Se borra `@debian`. |
+| 6. Arranque a prueba | Escribe una entrada en `/boot/grub/custom.cfg` (GRUB la lee sin regenerar nada) y usa `grub-reboot`: **arranca Debian una sola vez**. El arranque por defecto sigue siendo Arch. | Se retira la entrada. |
+| 7. Reinicio | El usuario reinicia. | |
+| 8. Primer arranque Debian | Un servicio de un solo uso valida el sistema y lo confirma: instala GRUB de Debian en la ESP, fija el arranque por defecto, renombra `@` a `@arch-old`, y deja una entrada "ChurrOS (Arch, anterior)". | Ver "Vuelta atrás". |
 
-| Fase | Quién | Qué hace | Punto de no retorno |
-|------|-------|----------|---------------------|
-| 0. Aviso | bundle OTA 1.6.x firmado | Trae `migration.json` y la pantalla de Ajustes. El timer diario solo avisa, como hoy. | No |
-| 1. Comprobación | `churros-update-utils migrate-check` (solo lectura) | Edición, arquitectura, btrfs con `@`/`@home`, espacio libre, AC o batería, red, UEFI/BIOS. Informa de lo que bloquea. | No |
-| 2. Copia | usuario | Aviso claro: un snapshot de `@home` está en el mismo disco y no protege de un fallo del disco. Pide confirmar que hay copia externa. | No |
-| 3. Preparar | `churros-update-utils migrate-stage` (root, por `pkexec`) | Descarga la ISO, verifica firma y SHA-256, la guarda en `/var/lib/churros/migration/` con `chattr +C +m`, hace snapshot de solo lectura de `@home`, añade la entrada de GRUB de migración y escribe `state.json`. | No: se borra con `migrate-cancel` |
-| 4. Reinicio | usuario | Segunda confirmación explícita. Arranca la ISO con `churros.migrate=1`. | No |
-| 5. Instalación | Calamares, perfil de migración | Ver abajo. Aquí `@` pasa a `@arch-old`. | **Sí** (la vuelta atrás es el arranque de `@arch-old`) |
-| 6. Primer arranque | Debian | Restaura la lista de datos permitida, marca `state.json` como `completa`. | |
-| 7. Limpieza | usuario, desde Ajustes | Tras N días sin problemas, borra `@arch-old`, la ISO y la entrada de GRUB. Nunca automático. | Sí |
+El estado se guarda en `/var/lib/churros/migration/state.json`; cada paso comprueba la fase antes de actuar y es repetible.
 
-### Qué conserva y qué no
+## Qué se conserva
 
-- **Se conserva todo `@home`**, pero los ficheros de configuración de Arch no se aplican tal cual: niri, Noctalia y XFCE de Debian no son las versiones de Arch. `~/.config` y `~/.local/state` pasan a `~/.arch-old/` y el usuario arranca con el `skel` de Debian. Una lista permitida se restaura: SSH, GnuPG, git, marcadores de GTK, perfiles de Firefox y Thunderbird, y los directorios de usuario (`Documentos`, `Imágenes`...).
-- **Cuentas.** Se leen nombres y UID de `/etc/passwd` del `@arch-old` montado en solo lectura, para que los ficheros de `@home` sigan siendo de su dueño. **No se copian hashes de `/etc/shadow`**: el asistente pide contraseña nueva. Es más simple y no mueve secretos entre dos sistemas.
-- **Paquetes.** No se migran. Se guarda `pacman -Qqe` en `~/.arch-old/paquetes-explicitos.txt` y el Tour de Debian ofrece las apps equivalentes.
-- **Bootloader.** La ESP se comparte. Debian instala su entrada con otro `--bootloader-id`; no se toca la entrada de Arch hasta la fase 7. La ISO se guarda con `chattr +C +m` por la misma razón que `/boot` en [Installer](installer.md): GRUB no lee bien btrfs+zstd.
+- **`@home` entero**, sin tocar. Es el mismo subvolumen en los dos sistemas.
+- **Identidad.** Usuarios, UID/GID y grupos humanos tal cual estaban (para que los ficheros de `@home` sigan siendo suyos), contraseñas, `sudo`, nombre del equipo, `machine-id`, zona horaria, idioma y teclado. La contraseña no se vuelve a pedir: el usuario ya se autenticó para aceptar la actualización y es el mismo equipo.
+- **Red y dispositivos.** Conexiones de NetworkManager (Wi-Fi y VPN con sus claves), emparejados Bluetooth, impresoras de CUPS, claves SSH del equipo.
+- **Personalizaciones.** `~/.config` se mantiene. Como niri 26.04 y su configuración son los mismos en las dos bases, lo normal es que funcione tal cual. Después del primer arranque, `niri validate` comprueba la configuración del usuario; si no valida, esa carpeta pasa a `~/.arch-old/` y se aplica la de Debian. Nada se borra.
+- **Apps.** Flatpak (sistema y usuario) se conserva, porque no depende de la distro. De `pacman -Qqe` se guarda la lista en `~/.arch-old/paquetes-explicitos.txt`; una tabla de equivalencias reinstala en Debian las que tengan paquete y avisa de las que no (AUR, `yay`).
+
+## Qué puede salir mal
+
+- **Apps más nuevas en Arch que en Debian.** Debian estable lleva versiones más viejas. Un perfil de Firefox o Thunderbird creado por una versión más nueva puede negarse a abrirse en una más vieja. Hay que medir qué apps lo hacen y decidir si se envían por Flatpak.
+- **ChurrOS Debian necesita su propio sistema de actualizaciones.** Hoy `churros-update-utils` llama a pacman y al snapshot de pacman. Si Debian 2.0 no tiene un equivalente (apt, snapshot y `updates.json` propios) antes de migrar, se migra a un sistema que no sabe actualizarse. Es **requisito previo**, no una mejora.
+- **Initramfs y hardware.** El initramfs de Debian se genera en la imagen, no en el equipo. Hay que usar `MODULES=most` y probar en hardware real, no solo en QEMU.
+- **Disco cifrado, particionado manual, ext4 o BIOS.** No se migra en el sitio; el diálogo lo dice y no ofrece el botón.
+- **Espacio.** Hace falta el rootfs descargado y el descomprimido, más el `@arch-old` durante días. Se mide antes de empezar.
+
+## Vuelta atrás
+
+- **Antes del reinicio:** `migrate-cancel` borra `@debian`, lo descargado y la entrada de GRUB. El Arch no se ha tocado.
+- **Debian no arranca o el paso 8 no confirma:** como `grub-reboot` solo valía para un arranque, el siguiente vuelve solo a Arch, que sigue siendo el valor por defecto. No hace falta que el usuario haga nada.
+- **Después de confirmar:** la entrada "ChurrOS (Arch, anterior)" arranca `@arch-old`. Su `@home` ya lo habrá usado Debian; el snapshot de solo lectura del paso 3 es la referencia. Se documenta en [Rollback](rollback.md). Borrar `@arch-old` es una acción del usuario en Ajustes, nunca automática.
 
 ## Manifiesto
 
-Fichero aparte, `migration.json`, junto a `updates.json` y con la **misma clave** (`FAEC06AD6400A2FE`, comentario de confianza `ChurrOS migration manifest`). Va separado para no cambiar la semántica de `version_gt` de las actualizaciones normales: una migración no es "una versión más nueva" de lo mismo.
+Fichero aparte, `migration.json`, junto a `updates.json`, con la **misma clave** (`FAEC06AD6400A2FE`, comentario de confianza `ChurrOS migration manifest`). Va aparte para no cambiar la semántica de `version_gt` de las actualizaciones normales.
 
 ```json
 {
@@ -50,47 +66,39 @@ Fichero aparte, `migration.json`, junto a `updates.json` y con la **misma clave*
   "to": "2.0",
   "date": "AAAA-MM-DD",
   "editions": {
-    "niri": { "iso": "ChurrOS-2.0-niri-amd64.iso", "sha256": "<sha256>", "size": 0 },
-    "xfce": { "iso": "ChurrOS-2.0-xfce-amd64.iso", "sha256": "<sha256>", "size": 0 }
+    "niri": { "file": "churros-rootfs-niri-2.0-x86_64.tar.zst", "sha256": "<sha256>", "size": 0 }
   },
   "min_free_mb": 12000
 }
 ```
 
-Reglas de validación, las mismas que `parse_manifest` y fallando cerrado: firma antes de interpretar nada, `arch` exacto, nombre de fichero por expresión regular (sin `/`), SHA-256 de 64 hex, versión actual dentro de `from`, y edición presente. Una edición sin equivalente (por ejemplo `server` o `pi`) no tiene entrada y el asistente dice que no hay migración para ella; **no** cae a `niri` como hace `parse_manifest` con las actualizaciones. Solo x86_64 mientras Debian 2.0 sea solo `amd64`.
-
-## Estado y vuelta atrás
-
-`/var/lib/churros/migration/state.json` guarda la fase (`comprobada`, `preparada`, `instalando`, `completa`, `cancelada`), la versión de origen, el UUID de la partición y los nombres de subvolúmenes. Cada subcomando comprueba el estado antes de actuar, así que repetir un paso o cortarlo a medias es seguro.
-
-- Antes de la fase 5: `migrate-cancel` quita ISO, snapshot y entrada de GRUB. El sistema Arch no se ha tocado.
-- Después: elegir "ChurrOS (Arch, anterior)" en GRUB arranca `@arch-old` con su kernel y su `@home` original. El `@home` ya habrá sido usado por Debian; el snapshot de solo lectura de la fase 3 es la referencia para restaurar. Se documenta en [Rollback](rollback.md).
+Reglas, fallando cerrado: firma antes de interpretar nada, `arch` exacto, nombre de fichero por expresión regular, SHA-256 de 64 hex, versión actual dentro de `from`, y edición presente. **Una edición sin entrada no cae a `niri`**, aunque `parse_manifest` sí lo haga con las actualizaciones normales: un usuario de XFCE o de servidor no debe recibir un sistema que no es el suyo. Añadir XFCE después es añadir su entrada, sin tocar el cliente.
 
 ## Dónde va el código
 
-- Subcomandos `migrate-*` dentro de `churros-update-utils`. No hace falta tocar `ALLOWED_PREFIXES`, porque el bundle solo trae el script. Es código privilegiado: revisión humana ajena.
-- Pantalla en Ajustes (`rust/preferences`), con un solo botón por fase y sin lógica propia: llama al subcomando por `churros-pkexec`. Hay que añadir el caller a `50-churros-store.rules` y a la tabla de `scripts/test-polkit-rules.js`.
-- En `debian/`: perfil de Calamares de migración (módulo propio que crea el subvolumen, conserva `@home`, renombra `@` y escribe la entrada de GRUB), `live-config` que lee `churros.migrate=1`, y el job de primer arranque que restaura la lista permitida. Este es el trozo con más riesgo técnico; ver preguntas abiertas.
+- Subcomandos `migrate-check`, `migrate`, `migrate-cancel` en `churros-update-utils` (código privilegiado: revisión ajena). `ALLOWED_PREFIXES` no cambia.
+- Ajustes (`rust/preferences/src/pages/update.rs`) muestra la entrada, el diálogo de confirmación y el progreso; solo llama al subcomando por `churros-pkexec`. Hay que añadir el caller a `50-churros-store.rules` y a la tabla de `scripts/test-polkit-rules.js`.
+- En `debian/niri/`: el servicio de primer arranque (paso 8) y la tabla de equivalencias de paquetes.
 
 ## Pruebas (lo que exige AGENTS.md)
 
-- Un módulo nuevo en `tests/static/` (por ejemplo, uno por tema, como los de Debian): el manifiesto de ejemplo cumple las reglas anteriores; una edición sin entrada no cae a `niri`; `ALLOWED_PREFIXES` no crece; los subcomandos `migrate-*` están en el caller table de polkit; este documento está en `docs/README.md`.
-- Pruebas de unidad de la máquina de estados con `btrfs`, `curl` y `minisign` simulados (patrón de `scripts/test-privileged-helpers.py`): cada paso es idempotente y un corte a mitad deja un estado recuperable.
-- Un fichero propio en `tests/mutations/mutations.d/` con las mutaciones: no verificar la firma, aceptar `arch` distinto, caer a `niri`, copiar `shadow`, saltarse el snapshot de `@home`, borrar `@arch-old` automáticamente.
-- E2E nuevo, `./churros test --migrate`, en la línea de `--upgrade` (`tests/vm/install_e2e.py`): instala la ISO 1.6 publicada, crea un fichero testigo en `~/`, sirve el manifiesto firmado con clave desechable, ejecuta las fases, y comprueba que Debian arranca, que el fichero testigo está, que ReGreet o LightDM aceptan el login y que la entrada de rollback arranca Arch. Sin este test la migración no sale.
+- Un módulo nuevo en `tests/static/`: el manifiesto cumple las reglas; una edición ausente no cae a `niri`; `ALLOWED_PREFIXES` no crece; los subcomandos están en el caller table de polkit.
+- Pruebas de unidad de la máquina de estados con `btrfs`, `curl`, `minisign` y `grub-reboot` simulados, como `scripts/test-privileged-helpers.py`: cada paso es repetible y un corte deja un estado recuperable.
+- Un fichero propio en `tests/mutations/mutations.d/`: no verificar la firma, aceptar `arch` distinto, caer a `niri`, saltarse el snapshot, fijar Debian como arranque por defecto antes de confirmar, borrar `@arch-old` solo.
+- E2E `./churros test --migrate`, como `--upgrade`: instala la ISO 1.6 publicada, crea un usuario con contraseña, un fichero testigo y una configuración de niri, migra con el manifiesto firmado con clave desechable, reinicia, y comprueba login, datos, configuración, red y la entrada de Arch. Un segundo caso rompe el arranque de Debian y exige que el equipo vuelva solo a Arch. Sin esto no sale.
 
-## Preguntas abiertas (resolver con un prototipo antes del issue)
+## Preguntas abiertas (prototipo en QEMU antes del issue)
 
-1. **Calamares y subvolúmenes.** El módulo `partition` no sabe "conservar `@home` y crear una raíz nueva en la misma partición btrfs". Lo probable es un job propio antes de `mount`, o `mount` con una configuración distinta. Hay que comprobarlo con un prototipo en QEMU antes de comprometer el diseño.
-2. **¿Debian 2.0 lleva Calamares?** `debian/niri` y `debian/xfce` lo mencionan, pero el perfil actual es el de instalación normal. Falta el de migración.
-3. **Editiones.** Niri y XFCE se mapean uno a uno. Server y Pi no tienen equivalente Debian hoy, y quedan fuera.
-4. **Soporte de Arch.** Cuánto tiempo se sigue publicando 1.x y cuándo se retira la rama. Sin fecha pública, la gente decide a ciegas.
-5. **Instalaciones con CachyOS.** `churros-update-utils` ya contempla sistemas con `linux-cachyos` y repos `[cachyos]`. La fase 1 debe reconocerlos: la raíz se reemplaza igual, pero el aviso de qué se pierde cambia.
+1. **¿El sistema de actualizaciones de Debian 2.0 existe?** Es el mayor bloqueo (ver arriba).
+2. **¿Mismos niri y Noctalia en las dos bases?** Se ha supuesto que la configuración es compatible; hay que comprobarlo con versiones reales.
+3. **¿Qué apps de Arch no tienen equivalente razonable en trixie?** Define la tabla de equivalencias y el aviso al usuario.
+4. **Cuánto tiempo se mantiene Arch 1.x** y cuándo se retira. Sin fecha pública, la gente decide a ciegas.
+5. **Instalaciones con CachyOS** (`linux-cachyos`, repos `[cachyos]`, que `churros-update-utils` ya contempla): la raíz se reemplaza igual, pero el aviso de qué cambia es otro.
 
 ## Entrega en PRs, de menos a más riesgo
 
-1. Issue aprobado y prototipo desechable de Calamares (pregunta 1). Sin código en `main`.
-2. `migration.json` + `migrate-check` solo lectura + Ajustes que lo muestra. Se puede publicar sin riesgo: no cambia nada del sistema.
-3. `migrate-stage` / `migrate-cancel` y la entrada de GRUB.
-4. Perfil de migración en `debian/` y el primer arranque.
+1. Issue aprobado y prototipo desechable en QEMU (preguntas 1 y 2). Sin código en `main`.
+2. `migration.json` y `migrate-check` solo lectura, y la entrada visible en Ajustes con el botón desactivado. No cambia nada del sistema.
+3. `migrate` hasta el paso 5 (construye `@debian`, no arranca nada) y `migrate-cancel`.
+4. Pasos 6 y 8: arranque a prueba y primer arranque de Debian.
 5. `./churros test --migrate` en `iso.yml` y despliegue a un grupo pequeño antes que a todos.
