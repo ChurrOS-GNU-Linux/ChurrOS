@@ -1,0 +1,80 @@
+[[mutation]]
+name = "Debian Calamares: dejar el branding de Debian en settings.conf"
+file = "debian/niri/install-in-chroot.sh"
+find = "s/^branding:[[:space:]]*.*/branding: churros/"
+replace = "s/^branding:[[:space:]]*.*/branding: debian/"
+caught_by = "tests.static.test_debian_calamares_branding.DebianCalamaresBrandingTest.test_install_scripts_select_churros_branding"
+expect = "[debian-calamares-branding]"
+why = "Calamares mostraba el logo, el nombre y el slideshow de Debian en la ISO de ChurrOS."
+
+[[mutation]]
+name = "Debian Calamares: XFCE no copia el branding de ChurrOS"
+file = "debian/xfce/stage-into-cubic.sh"
+find = "install -m0644 \"$REPO\"/debian/calamares-branding/* \"$DEST/calamares-branding/\"\n"
+replace = ""
+caught_by = "tests.static.test_debian_calamares_branding.DebianCalamaresBrandingTest.test_stage_scripts_ship_overlay_with_edition"
+expect = "[debian-calamares-branding]"
+why = "Sin la variante Debian, XFCE instalaría el branding.desc 1.6 de Arch."
+
+[[mutation]]
+name = "Debian Calamares: volver a la versión 1.6"
+file = "debian/calamares-branding/branding.desc"
+find = "  version: \"2.0\""
+replace = "  version: 1.6"
+caught_by = "tests.static.test_debian_calamares_branding.DebianCalamaresBrandingTest.test_branding_desc_is_churros_2_0"
+expect = "[debian-calamares-version]"
+why = "El instalador de ChurrOS 2.0 anunciaba la versión de la edición Arch."
+
+[[mutation]]
+name = "Debian Calamares: slideshow que habla de Arch"
+file = "debian/calamares-branding/show.qml"
+find = "Debian 13. @EDITION@."
+replace = "Arch. @EDITION@."
+caught_by = "tests.static.test_debian_calamares_branding.DebianCalamaresBrandingTest.test_slideshow_matches_debian_base"
+expect = "[debian-calamares-slideshow]"
+why = "El slideshow copiado de la edición Arch decía Arch en una ISO Debian."
+
+[[mutation]]
+name = "Debian Calamares: lanzador que vuelve a decir Install Debian"
+file = "debian/calamares-launcher/calamares-install-debian.desktop"
+find = "Name=Install ChurrOS"
+replace = "Name=Install Debian"
+caught_by = "tests.static.test_debian_calamares_branding.DebianCalamaresLauncherTest.test_launcher_says_churros_with_churros_logo"
+expect = "[debian-calamares-launcher]"
+why = "El menú y el icono del escritorio del Live decían Install Debian."
+
+[[mutation]]
+name = "Debian Calamares: lanzador con el logo de Debian"
+file = "debian/calamares-launcher/calamares-install-debian.desktop"
+find = "Icon=churros-logo"
+replace = "Icon=install-debian"
+caught_by = "tests.static.test_debian_calamares_branding.DebianCalamaresLauncherTest.test_launcher_says_churros_with_churros_logo"
+expect = "[debian-calamares-logo]"
+why = "El lanzador del instalador mostraba el logo de Debian."
+
+[[mutation]]
+name = "Debian Calamares: niri no instala el logo de ChurrOS"
+file = "debian/niri/install-in-chroot.sh"
+find = "install -Dm0644 \"$HERE/icons/scalable/churros-logo.svg\" /usr/share/icons/hicolor/scalable/apps/churros-logo.svg\n"
+replace = ""
+caught_by = "tests.static.test_debian_calamares_branding.DebianCalamaresLauncherTest.test_install_scripts_divert_debian_launcher"
+expect = "[debian-calamares-logo]"
+why = "Sin el icono churros-logo, fuzzel mostraría el lanzador sin logo."
+
+[[mutation]]
+name = "Debian Calamares: XFCE sin desviar el lanzador de Debian"
+file = "debian/xfce/install-in-chroot.sh"
+find = "dpkg-divert --local --rename --divert \"$LAUNCHER.debian\" --add \"$LAUNCHER\" >/dev/null\n"
+replace = ""
+caught_by = "tests.static.test_debian_calamares_branding.DebianCalamaresLauncherTest.test_install_scripts_divert_debian_launcher"
+expect = "[debian-calamares-launcher]"
+why = "Sin dpkg-divert, una actualización de calamares-settings-debian devolvía Install Debian."
+
+[[mutation]]
+name = "Debian Calamares: lanzador visible en el sistema instalado"
+file = "debian/calamares-launcher/calamares-install-debian.desktop"
+find = "TryExec=calamares-install-debian\n"
+replace = ""
+caught_by = "tests.static.test_debian_calamares_branding.DebianCalamaresLauncherTest.test_launcher_hidden_on_installed_system"
+expect = "[debian-calamares-tryexec]"
+why = "Tras instalar quedaría un Install ChurrOS que ya no abre nada."

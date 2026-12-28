@@ -29,6 +29,14 @@ install -m0755 "$HERE/install-in-chroot.sh" "$DEST/"
 install -m0644 "$REPO"/archiso/airootfs/usr/share/churros/wallpapers/*.png "$DEST/wallpapers/"
 install -m0644 "$ICONS/scalable/apps/churros-logo.svg" "$DEST/icons/scalable/"
 install -m0644 "$ICONS/128x128/apps/churros-logo.png" "$DEST/icons/128x128/"
+# Branding de Calamares: el de la edición Arch (estilo, logos, SVG) con
+# branding.desc y show.qml de la variante Debian encima.
+install -d "$DEST/calamares-branding"
+install -m0644 "$REPO"/installer/calamares/branding/churros/* "$DEST/calamares-branding/"
+install -m0644 "$REPO"/debian/calamares-branding/* "$DEST/calamares-branding/"
+sed -i 's/@EDITION@/XFCE/g' "$DEST/calamares-branding/show.qml"
+install -d "$DEST/calamares-launcher"
+install -m0644 "$REPO"/debian/calamares-launcher/calamares-install-debian.desktop "$DEST/calamares-launcher/"
 chown -R root:root "$DEST"
 
 echo "Copiado a $DEST ($(du -sh "$DEST" | cut -f1))."

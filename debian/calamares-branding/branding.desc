@@ -1,0 +1,47 @@
+# ChurrOS 2.0 (base Debian 13). Copia de installer/calamares/branding/churros/
+# branding.desc con la versión 2.0. bootloaderEntryName = ChurrOS es también el
+# nombre de la carpeta EFI (bootloader.conf de Debian no fija efiBootloaderId);
+# trixie sin shim/grub firmados, así que no depende de /EFI/debian.
+---
+componentName: churros
+
+welcomeStyleCalamares: false
+welcomeExpandingLogo: false
+
+windowExpanding: normal
+windowSize: 800px,520px
+windowPlacement: center
+
+sidebar: widget
+navigation: widget
+
+strings:
+  productName: "ChurrOS"
+  shortProductName: ChurrOS
+  version: "2.0"
+  shortVersion: "2.0"
+  versionedName: ChurrOS 2.0 "Dulce de Leche"
+  shortVersionedName: ChurrOS 2.0
+  bootloaderEntryName: ChurrOS
+  productUrl: https://github.com/ChurrOS-GNU-Linux/ChurrOS
+  supportUrl: https://github.com/ChurrOS-GNU-Linux/ChurrOS/issues
+  knownIssuesUrl: https://github.com/ChurrOS-GNU-Linux/ChurrOS/issues
+  releaseNotesUrl: https://github.com/ChurrOS-GNU-Linux/ChurrOS/releases
+  donateUrl: https://github.com/ChurrOS-GNU-Linux/ChurrOS
+
+images:
+  productIcon: "logo.svg"
+  productLogo: "logo.svg"
+  productWelcome: "welcome.svg"
+
+style:
+  SidebarBackground: "#121214"
+  SidebarText: "#F5F5F5"
+  SidebarTextCurrent: "#FFFFFF"
+  SidebarBackgroundCurrent: "#F97316"
+
+slideshow: "show.qml"
+slideshowAPI: 2
+
+uploadServer:
+  type: none

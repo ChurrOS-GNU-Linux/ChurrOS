@@ -32,6 +32,17 @@ if [ -n "$XWS_BIN" ]; then
     strip --strip-debug -o "$DEST/xwayland-satellite" "$XWS_BIN"
 fi
 install -m0755 "$HERE/install-in-chroot.sh" "$DEST/"
+# Branding de Calamares: el de la edición Arch (estilo, logos, SVG) con
+# branding.desc y show.qml de la variante Debian encima.
+install -d "$DEST/calamares-branding"
+install -m0644 "$REPO"/installer/calamares/branding/churros/* "$DEST/calamares-branding/"
+install -m0644 "$REPO"/debian/calamares-branding/* "$DEST/calamares-branding/"
+sed -i 's/@EDITION@/Niri/g' "$DEST/calamares-branding/show.qml"
+install -d "$DEST/calamares-launcher"
+install -m0644 "$REPO"/debian/calamares-launcher/calamares-install-debian.desktop "$DEST/calamares-launcher/"
+install -d "$DEST/icons/scalable" "$DEST/icons/128x128"
+install -m0644 "$REPO"/archiso/airootfs/usr/share/icons/hicolor/scalable/apps/churros-logo.svg "$DEST/icons/scalable/"
+install -m0644 "$REPO"/archiso/airootfs/usr/share/icons/hicolor/128x128/apps/churros-logo.png "$DEST/icons/128x128/"
 install -m0644 "$REPO"/archiso/airootfs/usr/share/churros/wallpapers/*.png "$DEST/wallpapers/"
 strip --strip-debug -o "$DEST/niri" "$NIRI_BIN"
 chmod 0755 "$DEST/niri"

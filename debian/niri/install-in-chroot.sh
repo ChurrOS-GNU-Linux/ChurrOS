@@ -77,6 +77,26 @@ echo "==> Fondos"
 install -d /usr/share/churros/wallpapers
 install -m0644 "$HERE"/wallpapers/*.png /usr/share/churros/wallpapers/
 
+echo "==> Logo de ChurrOS (icono del instalador)"
+install -Dm0644 "$HERE/icons/scalable/churros-logo.svg" /usr/share/icons/hicolor/scalable/apps/churros-logo.svg
+install -Dm0644 "$HERE/icons/128x128/churros-logo.png" /usr/share/icons/hicolor/128x128/apps/churros-logo.png
+gtk-update-icon-cache -q -f /usr/share/icons/hicolor || true
+
+echo "==> Calamares con el branding de ChurrOS"
+rm -rf /etc/calamares/branding/churros
+install -d /etc/calamares/branding/churros
+install -m0644 "$HERE"/calamares-branding/* /etc/calamares/branding/churros/
+sed -i -E 's/^branding:[[:space:]]*.*/branding: churros/' /etc/calamares/settings.conf
+grep -qx 'branding: churros' /etc/calamares/settings.conf ||
+    { echo "No pude poner branding: churros en /etc/calamares/settings.conf" >&2; exit 1; }
+
+# Lanzador "Install ChurrOS" con el logo de ChurrOS en vez de "Install Debian".
+LAUNCHER=/usr/share/applications/calamares-install-debian.desktop
+dpkg-divert --local --rename --divert "$LAUNCHER.debian" --add "$LAUNCHER" >/dev/null
+install -m0644 "$HERE/calamares-launcher/calamares-install-debian.desktop" "$LAUNCHER"
+grep -qx 'Name=Install ChurrOS' "$LAUNCHER" ||
+    { echo "No pude poner el lanzador Install ChurrOS" >&2; exit 1; }
+
 echo "==> Servicios"
 systemctl enable greetd.service
 systemctl --global enable waybar.service

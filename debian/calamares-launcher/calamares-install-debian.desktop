@@ -1,0 +1,23 @@
+# ChurrOS 2.0 (Debian): sustituye al de calamares-settings-debian ("Install
+# Debian") mediante dpkg-divert en install-in-chroot.sh. Mismo nombre de
+# archivo para que add-calamares-desktop-icon (autostart del Live) copie este
+# al escritorio. TryExec lo oculta en el sistema instalado, donde Calamares ya
+# quitó calamares-settings-debian.
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Install ChurrOS
+Name[es]=Instalar ChurrOS
+GenericName=System Installer
+GenericName[es]=Instalador del sistema
+Comment=Install ChurrOS GNU/Linux on this computer
+Comment[es]=Instala ChurrOS GNU/Linux en este equipo
+Keywords=calamares;system;install;installer;churros;
+Keywords[es]=calamares;sistema;instalar;instalador;churros;
+Exec=calamares-install-debian
+TryExec=calamares-install-debian
+Icon=churros-logo
+Terminal=false
+Categories=System;
+StartupWMClass=calamares
+StartupNotify=true

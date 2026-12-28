@@ -75,6 +75,21 @@ install -Dm0644 "$HERE/icons/128x128/churros-logo.png" /usr/share/pixmaps/churro
 gtk-update-icon-cache -q -f /usr/share/icons/hicolor
 fc-cache -f >/dev/null
 
+echo "==> Calamares con el branding de ChurrOS"
+rm -rf /etc/calamares/branding/churros
+install -d /etc/calamares/branding/churros
+install -m0644 "$HERE"/calamares-branding/* /etc/calamares/branding/churros/
+sed -i -E 's/^branding:[[:space:]]*.*/branding: churros/' /etc/calamares/settings.conf
+grep -qx 'branding: churros' /etc/calamares/settings.conf ||
+    { echo "No pude poner branding: churros en /etc/calamares/settings.conf" >&2; exit 1; }
+
+# Lanzador "Install ChurrOS" con el logo de ChurrOS en vez de "Install Debian".
+LAUNCHER=/usr/share/applications/calamares-install-debian.desktop
+dpkg-divert --local --rename --divert "$LAUNCHER.debian" --add "$LAUNCHER" >/dev/null
+install -m0644 "$HERE/calamares-launcher/calamares-install-debian.desktop" "$LAUNCHER"
+grep -qx 'Name=Install ChurrOS' "$LAUNCHER" ||
+    { echo "No pude poner el lanzador Install ChurrOS" >&2; exit 1; }
+
 echo "==> Servicios"
 # Un solo display manager: si la base trajera otro, el de XFCE es LightDM.
 for dm in greetd gdm3 sddm lxdm; do

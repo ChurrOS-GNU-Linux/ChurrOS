@@ -13,6 +13,8 @@ aparte como en `debian/niri`.
 | Polkit | mate-polkit | polkit-gnome no está en trixie; se arranca con `/etc/xdg/autostart` |
 | Fondo | `churros-xfce-wallpaper` (primer inicio) | xfdesktop lo guarda por nombre de salida RandR |
 | Volumen / brillo | plugin pulseaudio / xfce4-power-manager | no se repiten en los atajos |
+| Instalador | Calamares 3.3 de trixie con `branding: churros` | `debian/calamares-branding/` (versión 2.0, slideshow Debian) sobre el estilo de `installer/calamares/branding/churros/`; lo comparten niri y XFCE |
+| Lanzador del instalador | «Install ChurrOS» con `churros-logo` | `debian/calamares-launcher/` reemplaza con `dpkg-divert` el «Install Debian» de calamares-settings-debian (menú e icono del escritorio); `TryExec` lo oculta tras instalar |
 
 ## Archivos
 
@@ -23,7 +25,9 @@ aparte como en `debian/niri`.
 - `install-in-chroot.sh`: en la terminal de Cubic, instala y deja la imagen lista.
 
 Las pruebas están en `tests/static/test_debian_xfce_desktop.py` y las
-mutaciones en `tests/mutations/mutations.d/debian-xfce-desktop.toml`.
+mutaciones en `tests/mutations/mutations.d/debian-xfce-desktop.toml`. El
+branding de Calamares, en `tests/static/test_debian_calamares_branding.py` y
+`tests/mutations/mutations.d/debian-calamares-branding.toml`.
 
 ## Generar la ISO
 
