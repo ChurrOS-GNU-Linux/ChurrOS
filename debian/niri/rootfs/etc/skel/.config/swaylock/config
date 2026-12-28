@@ -1,0 +1,30 @@
+# ChurrOS: swaylock con la paleta de la barra (indicador centrado, sin texto
+# de distribución de teclado que se salga del círculo).
+color=1e1412
+font=Noto Sans
+font-size=18
+indicator-radius=90
+indicator-thickness=8
+indicator-caps-lock
+show-failed-attempts
+hide-keyboard-layout
+ignore-empty-password
+inside-color=2a161288
+inside-clear-color=2a161288
+inside-ver-color=DE863644
+inside-wrong-color=EF444444
+ring-color=766561ff
+ring-clear-color=D7C7B5ff
+ring-ver-color=DE8636ff
+ring-wrong-color=EF4444ff
+key-hl-color=DE8636ff
+bs-hl-color=EF4444ff
+line-color=00000000
+line-clear-color=00000000
+line-ver-color=00000000
+line-wrong-color=00000000
+separator-color=00000000
+text-color=c9c4c3ff
+text-clear-color=c9c4c3ff
+text-ver-color=c9c4c3ff
+text-wrong-color=c9c4c3ff

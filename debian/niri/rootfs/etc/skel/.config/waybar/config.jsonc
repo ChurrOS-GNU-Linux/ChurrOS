@@ -1,0 +1,129 @@
+// ChurrOS 2.0 (Debian trixie, waybar 0.12). Iconos de Font Awesome 4.7
+// (fonts-font-awesome): Debian no empaqueta las Nerd Fonts de la edición Arch.
+{
+  "layer": "top",
+  "position": "top",
+  "height": 30,
+  "spacing": 0,
+  "modules-left": ["custom/launcher", "custom/sep", "niri/workspaces", "custom/sep", "mpris"],
+  "modules-center": [],
+  "modules-right": [
+    "tray",
+    "custom/sep",
+    "cpu",
+    "memory",
+    "battery",
+    "backlight",
+    "custom/sep",
+    "idle_inhibitor",
+    "bluetooth",
+    "network",
+    "pulseaudio",
+    "custom/sep",
+    "custom/keys",
+    "clock",
+    "custom/power"
+  ],
+
+  "niri/workspaces": {
+    "format": "{index}"
+  },
+  "niri/window": {
+    "max-length": 50
+  },
+
+  "custom/launcher": {
+    "format": "",
+    "on-click": "fuzzel",
+    "on-click-right": "foot",
+    "tooltip-format": "Lanzador"
+  },
+  "custom/power": {
+    "format": "",
+    "on-click": "churros-session-menu",
+    "tooltip-format": "Sesión"
+  },
+  "custom/keys": {
+    "format": "",
+    "on-click": "niri msg action show-hotkey-overlay",
+    "tooltip-format": "Atajos de teclado (Super+Shift+/)"
+  },
+  "mpris": {
+    "format": "{player_icon} {dynamic}",
+    "format-paused": "{status_icon} {dynamic}",
+    "player-icons": { "default": "" },
+    "status-icons": { "paused": "" },
+    "dynamic-order": ["artist", "title"],
+    "max-length": 40,
+    "on-click": "playerctl play-pause",
+    "on-scroll-up": "playerctl next",
+    "on-scroll-down": "playerctl previous"
+  },
+  "custom/sep": {
+    "format": "|",
+    "tooltip": false
+  },
+
+  "cpu": {
+    "interval": 5,
+    "format": " {usage}%",
+    "on-click": "foot btop"
+  },
+  "memory": {
+    "interval": 30,
+    "format": " {}%"
+  },
+  "clock": {
+    "format": "{:%H:%M}",
+    "format-alt": "{:%A %e de %B}",
+    "tooltip-format": "<big>{:%Y %B}</big>\n<tt><small>{calendar}</small></tt>"
+  },
+  "network": {
+    "format-wifi": "",
+    "format-ethernet": "",
+    "format-disconnected": "",
+    "tooltip-format-wifi": "{essid} ({signalStrength}%)",
+    "tooltip-format-ethernet": "Ethernet ({ifname})\nIP: {ipaddr}",
+    "tooltip-format-disconnected": "Sin conexión",
+    "on-click": "nm-connection-editor"
+  },
+  "battery": {
+    "format": "{icon} {capacity}%",
+    "format-charging": " {capacity}%",
+    "format-icons": ["", "", "", "", ""],
+    "states": { "warning": 20, "critical": 10 }
+  },
+  "bluetooth": {
+    "format": "",
+    "format-disabled": "",
+    "format-off": "",
+    "format-no-controller": "",
+    "tooltip-format": "Conectados: {num_connections}",
+    "on-click": "blueman-manager"
+  },
+  "backlight": {
+    "format": "{icon}",
+    "format-icons": ["", ""],
+    "on-scroll-up": "brightnessctl --class=backlight set +5%",
+    "on-scroll-down": "brightnessctl --class=backlight set 5%-"
+  },
+  "pulseaudio": {
+    "format": "{icon} {volume}%",
+    "format-muted": " Mudo",
+    "format-icons": { "default": ["", "", ""] },
+    "on-click": "pavucontrol",
+    "on-click-right": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
+    "on-scroll-up": "wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+",
+    "on-scroll-down": "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"
+  },
+  "idle_inhibitor": {
+    "format": "{icon}",
+    "format-icons": { "activated": "", "deactivated": "" },
+    "tooltip-format-activated": "No suspender: activado",
+    "tooltip-format-deactivated": "No suspender: desactivado"
+  },
+  "tray": {
+    "icon-size": 14,
+    "spacing": 8
+  }
+}

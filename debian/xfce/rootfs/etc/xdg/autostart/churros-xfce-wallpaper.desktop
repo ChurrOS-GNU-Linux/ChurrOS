@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Fondo de ChurrOS
+Comment=Pone el fondo de ChurrOS en cada pantalla la primera vez
+Exec=/usr/local/bin/churros-xfce-wallpaper
+OnlyShowIn=XFCE;
+NoDisplay=true
+X-XFCE-Autostart-Override=true

@@ -1,0 +1,136 @@
+@import "./colors-waybar.css";
+
+* {
+  background-color: alpha(@background, 0.9);
+  color: @foreground;
+
+  border: none;
+  border-radius: 0;
+  min-height: 0;
+  font-family: 'Noto Sans', 'FontAwesome';
+  font-size: 14px;
+  border: 0px solid alpha(@foreground, 0.6)
+}
+
+.modules-left {
+  margin-left: 5px;
+}
+
+.modules-right {
+  margin-right: 5px;
+}
+
+#workspaces {
+  transition: all 300ms ease-in-out;
+}
+
+#workspaces button {
+  all: initial;
+  transition: all 90ms ease-in-out;
+  padding: 0 6px;
+  margin: 0 1.5px;
+  min-width: 9px;
+  border-radius: 0px;
+  border: 0px solid alpha(@foreground, 0.64);
+  border-bottom-width: 2px;
+}
+
+#workspaces button.empty {
+  transition: all 300ms ease-in-out;
+  opacity: 0.5;
+}
+
+#workspaces button.active,
+#workspaces button.focused {
+  transition: all 300ms ease-in-out;
+  border-radius: 0px;
+  border: 0px solid alpha(@foreground, 0.64);
+  border-bottom-width: 4px;
+}
+
+#cpu,
+#idle_inhibitor,
+#battery,
+#custom-screenrecording-indicator,
+#custom-dnd {
+  min-width: 10px;
+  margin: 0 7.5px;
+}
+
+#custom-launcher {
+  margin-left: 2px;
+  margin-right: 8px;
+}
+
+#pulseaudio {
+  margin-right: 4px;
+  margin-left: 1px;
+}
+
+#tray {
+  margin-right: 4px;
+}
+
+#bluetooth {
+  margin-right: 2px;
+}
+
+#network {
+  margin-right: 10px;
+  margin-left: 6px;
+}
+
+#custom-expand-icon {
+  margin-right: 10px;
+}
+
+tooltip {
+  padding: 2px;
+}
+
+#clock {
+  margin-left: 8.75px;
+}
+
+#custom-power {
+  margin: 0 8.75px;
+  color: alpha(@foreground, 0.9);
+}
+
+#custom-power:hover {
+  color: #a55555;
+}
+
+.hidden {
+  opacity: 0;
+}
+
+#custom-screenrecording-indicator {
+  min-width: 12px;
+  margin-left: 8.75px;
+  font-size: 10px;
+}
+
+#custom-screenrecording-indicator.active {
+  color: #a55555;
+}
+
+#custom-dnd.active {
+  color: @color4;
+}
+
+#custom-launcher {
+  background-color: alpha(@foreground, 0.2);
+  padding-right: 1.5px;
+  padding-left: 0px;
+  min-width: 24px;
+  margin: 0 1px;
+  margin-right: 4px;
+}
+
+#mpris {
+    font-weight: 600;
+    border-radius: 16px;
+    padding: 0px 5px;
+    margin: 3.5px 3.5px;
+}

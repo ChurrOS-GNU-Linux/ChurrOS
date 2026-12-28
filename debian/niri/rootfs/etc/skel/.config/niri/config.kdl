@@ -1,0 +1,229 @@
+// ChurrOS 2.0 (base Debian 13 "trixie") — sesión niri.
+//
+// Diferencias con la edición Arch (archiso/airootfs/etc/skel/.config/niri):
+// - Noctalia no existe en Debian: barra = waybar, lanzador = fuzzel,
+//   notificaciones = mako, fondo = swaybg, bloqueo = swaylock + swayidle.
+// - Las apps Rust (churros-settings, churros-welcome, churros-popup…) no van
+//   en esta base todavía (piden GTK4/libadwaita más nuevos que trixie), así
+//   que no hay atajos ni autostart que las llamen.
+// - El agente polkit es el de MATE (polkit-gnome no está en trixie).
+
+environment {
+    QT_QPA_PLATFORM "wayland;xcb"
+    GDK_BACKEND "wayland,x11"
+    MOZ_ENABLE_WAYLAND "1"
+    ELECTRON_OZONE_PLATFORM_HINT "auto"
+    // Calamares (Qt 6) es la única app Qt: toma el tema de qt6ct.
+    QT_QPA_PLATFORMTHEME "qt6ct"
+}
+
+cursor {
+    xcursor-theme "Adwaita"
+    xcursor-size 24
+}
+
+prefer-no-csd
+
+blur {
+    passes 3
+    offset 3
+    noise 0
+    saturation 1.3
+}
+
+input {
+    keyboard {
+        xkb {
+            // Vacío = usa la distribución del sistema (/etc/default/keyboard,
+            // la que elige Calamares o el parámetro de arranque del Live).
+        }
+        numlock
+    }
+    touchpad {
+        tap
+        natural-scroll
+        dwt
+    }
+    focus-follows-mouse max-scroll-amount="0%"
+}
+
+layout {
+    gaps 8
+    center-focused-column "never"
+    preset-column-widths {
+        proportion 0.33333
+        proportion 0.5
+        proportion 0.66667
+    }
+    default-column-width { proportion 0.5; }
+    focus-ring {
+        off
+    }
+    border {
+        on
+        width 2
+        active-color "#DE8636"
+        inactive-color "#766561"
+    }
+}
+
+screenshot-path "~/Imágenes/Capturas/Captura %Y-%m-%d %H-%M-%S.png"
+
+window-rule {
+    match app-id="pavucontrol"
+    match app-id="org.pulseaudio.pavucontrol"
+    match app-id="blueman-manager"
+    match app-id="nm-connection-editor"
+    match app-id="wdisplays"
+    match app-id="nwg-look"
+    match app-id="qt5ct"
+    match app-id="qt6ct"
+    open-floating true
+}
+
+window-rule {
+    match app-id="foot"
+    opacity 0.8
+    draw-border-with-background false
+    background-effect {
+        blur true
+    }
+}
+
+// Solo la ventana de imagen en imagen de Firefox flota (app-id y title en el
+// mismo match = Y).
+window-rule {
+    match app-id="^firefox(-esr)?$" title="^Picture-in-Picture$"
+    open-floating true
+}
+
+// Instalador: flotante para que no se estire a media pantalla.
+window-rule {
+    match app-id="^calamares$"
+    open-floating true
+}
+
+window-rule {
+    geometry-corner-radius 8
+    clip-to-geometry true
+}
+
+layer-rule {
+    match namespace="^launcher$"
+    background-effect {
+        blur true
+    }
+}
+
+layer-rule {
+    match namespace="^waybar$"
+    background-effect {
+        blur true
+    }
+}
+
+layer-rule {
+    match namespace="^notifications$"
+    background-effect {
+        blur true
+    }
+}
+
+hotkey-overlay {
+    hide-not-bound true
+}
+
+binds {
+    Mod+Return hotkey-overlay-title="Abrir la terminal" { spawn "foot"; }
+    Mod+Space hotkey-overlay-title="Abrir el lanzador" { spawn "fuzzel"; }
+    Mod+D { spawn "fuzzel"; }
+    Mod+E hotkey-overlay-title="Abrir archivos" { spawn "thunar"; }
+    Mod+B hotkey-overlay-title="Abrir el navegador" { spawn "firefox-esr"; }
+    Mod+T hotkey-overlay-title="Abrir el editor de texto" { spawn "mousepad"; }
+    Mod+M hotkey-overlay-title="Abrir el reproductor" { spawn "celluloid"; }
+    Mod+A hotkey-overlay-title="Control de volumen" { spawn "pavucontrol"; }
+    Mod+Shift+D hotkey-overlay-title="Configurar pantallas" { spawn "wdisplays"; }
+    Mod+Shift+T hotkey-overlay-title="Tema GTK" { spawn "nwg-look"; }
+    Mod+Q hotkey-overlay-title="Cerrar la ventana" { close-window; }
+    Mod+Shift+M hotkey-overlay-title="Salir de Niri" { quit; }
+    Mod+Shift+E hotkey-overlay-title="Menú de sesión" { spawn "churros-session-menu"; }
+    Super+Alt+L hotkey-overlay-title="Bloquear la pantalla" { spawn "swaylock" "-f"; }
+    Mod+Shift+P { power-off-monitors; }
+
+    Mod+F hotkey-overlay-title="Maximizar la columna" { maximize-column; }
+    Mod+Shift+F hotkey-overlay-title="Pantalla completa" { fullscreen-window; }
+    Mod+C hotkey-overlay-title="Centrar la columna" { center-column; }
+
+    Mod+Escape allow-inhibiting=false hotkey-overlay-title="Alternar el bloqueo de atajos" { toggle-keyboard-shortcuts-inhibit; }
+    Mod+Shift+Slash hotkey-overlay-title="Mostrar los atajos" { show-hotkey-overlay; }
+    Mod+O hotkey-overlay-title="Abrir la vista general" { toggle-overview; }
+
+    Mod+R hotkey-overlay-title="Cambiar el ancho de columna" { switch-preset-column-width; }
+    Mod+Minus { set-column-width "-10%"; }
+    Mod+Equal { set-column-width "+10%"; }
+    Mod+V hotkey-overlay-title="Alternar ventana flotante" { toggle-window-floating; }
+    Mod+Shift+V hotkey-overlay-title="Cambiar entre flotante y mosaico" { switch-focus-between-floating-and-tiling; }
+    Mod+BracketLeft { consume-or-expel-window-left; }
+    Mod+BracketRight { consume-or-expel-window-right; }
+
+    Print hotkey-overlay-title="Capturar la pantalla" { screenshot; }
+    Ctrl+Print hotkey-overlay-title="Capturar toda la pantalla" { screenshot-screen; }
+    Alt+Print hotkey-overlay-title="Capturar la ventana" { screenshot-window; }
+
+    Mod+1 { focus-workspace 1; }
+    Mod+2 { focus-workspace 2; }
+    Mod+3 { focus-workspace 3; }
+    Mod+4 { focus-workspace 4; }
+    Mod+5 { focus-workspace 5; }
+    Mod+6 { focus-workspace 6; }
+    Mod+7 { focus-workspace 7; }
+    Mod+8 { focus-workspace 8; }
+    Mod+9 { focus-workspace 9; }
+
+    Mod+Shift+1 { move-window-to-workspace 1; }
+    Mod+Shift+2 { move-window-to-workspace 2; }
+    Mod+Shift+3 { move-window-to-workspace 3; }
+    Mod+Shift+4 { move-window-to-workspace 4; }
+    Mod+Shift+5 { move-window-to-workspace 5; }
+    Mod+Shift+6 { move-window-to-workspace 6; }
+    Mod+Shift+7 { move-window-to-workspace 7; }
+    Mod+Shift+8 { move-window-to-workspace 8; }
+    Mod+Shift+9 { move-window-to-workspace 9; }
+
+    Mod+Page_Down { focus-workspace-down; }
+    Mod+Page_Up { focus-workspace-up; }
+    Mod+WheelScrollDown cooldown-ms=150 { focus-workspace-down; }
+    Mod+WheelScrollUp cooldown-ms=150 { focus-workspace-up; }
+
+    Mod+Left hotkey-overlay-title="Enfocar la columna izquierda" { focus-column-left; }
+    Mod+Right hotkey-overlay-title="Enfocar la columna derecha" { focus-column-right; }
+    Mod+Up { focus-window-up; }
+    Mod+Down { focus-window-down; }
+    Mod+H { focus-column-left; }
+    Mod+L { focus-column-right; }
+    Mod+K { focus-window-up; }
+    Mod+J { focus-window-down; }
+
+    Mod+Shift+Left hotkey-overlay-title="Mover la columna a la izquierda" { move-column-left; }
+    Mod+Shift+Right hotkey-overlay-title="Mover la columna a la derecha" { move-column-right; }
+    Mod+Shift+Up { move-window-up; }
+    Mod+Shift+Down { move-window-down; }
+
+    XF86AudioRaiseVolume allow-when-locked=true { spawn-sh "wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.05+ -l 1.0"; }
+    XF86AudioLowerVolume allow-when-locked=true { spawn-sh "wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.05-"; }
+    XF86AudioMute        allow-when-locked=true { spawn-sh "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"; }
+    XF86AudioMicMute     allow-when-locked=true { spawn-sh "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"; }
+    XF86AudioPlay        allow-when-locked=true { spawn "playerctl" "play-pause"; }
+    XF86AudioNext        allow-when-locked=true { spawn "playerctl" "next"; }
+    XF86AudioPrev        allow-when-locked=true { spawn "playerctl" "previous"; }
+    XF86MonBrightnessUp   allow-when-locked=true { spawn "brightnessctl" "--class=backlight" "set" "+10%"; }
+    XF86MonBrightnessDown allow-when-locked=true { spawn "brightnessctl" "--class=backlight" "set" "10%-"; }
+}
+
+// Autostart
+// Waybar inicia una sola vez mediante waybar.service (graphical-session.target).
+spawn-at-startup "mako"
+spawn-at-startup "swaybg" "-m" "fill" "-i" "/usr/share/churros/wallpapers/default.png"
+spawn-at-startup "nm-applet" "--indicator"
+spawn-sh-at-startup "for a in /usr/libexec/polkit-mate-authentication-agent-1 /usr/lib/x86_64-linux-gnu/polkit-mate/polkit-mate-authentication-agent-1; do [ -x \"$a\" ] && exec \"$a\"; done"
+spawn-sh-at-startup "swayidle -w timeout 600 'swaylock -f' timeout 900 'niri msg action power-off-monitors' before-sleep 'swaylock -f'"

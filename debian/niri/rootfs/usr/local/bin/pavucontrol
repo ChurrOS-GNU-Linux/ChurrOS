@@ -1,0 +1,9 @@
+#!/bin/sh
+# ChurrOS: pavucontrol (GTK4) falla con el backend Wayland de GDK en la VM (virgl);
+# por XWayland (xwayland-satellite) funciona, MPRIS incluido. Si no hay
+# xwayland-satellite, se abre en Wayland como siempre.
+if command -v xwayland-satellite >/dev/null 2>&1; then
+    GDK_BACKEND=x11
+    export GDK_BACKEND
+fi
+exec /usr/bin/pavucontrol "$@"

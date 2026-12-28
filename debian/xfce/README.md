@@ -1,0 +1,36 @@
+# ChurrOS 2.0 XFCE (Debian 13 + Cubic)
+
+La edición XFCE sobre la base nueva: la ISO `churros-live-2.0-alpha-amd64`
+(Debian 13 trixie sin escritorio, con Calamares, live-config y la marca
+ChurrOS). Todo lo de XFCE está en los repos de trixie; no hay binarios
+aparte como en `debian/niri`.
+
+| Pieza | Elección | Por qué |
+|---|---|---|
+| Login | LightDM + lightdm-gtk-greeter | live-config (`0100-lightdm`) y Calamares (`displaymanager`) ya lo configuran |
+| Sesión | `xfce` (X11) | `lightdm.conf.d/50-churros.conf` |
+| Compositor | el de xfwm4 | picom encima de xfwm4 son dos compositores |
+| Polkit | mate-polkit | polkit-gnome no está en trixie; se arranca con `/etc/xdg/autostart` |
+| Fondo | `churros-xfce-wallpaper` (primer inicio) | xfdesktop lo guarda por nombre de salida RandR |
+| Volumen / brillo | plugin pulseaudio / xfce4-power-manager | no se repiten en los atajos |
+
+## Archivos
+
+- `packages.txt`: paquetes de trixie (se instalan sin recomendados).
+- `purge.txt`, `hidden-apps.txt`: basura de Debian que se purga u oculta del menú.
+- `rootfs/`: se copia tal cual sobre `/` del chroot (skel, LightDM, autostart).
+- `stage-into-cubic.sh`: en el host, copia todo al `custom-root` del proyecto.
+- `install-in-chroot.sh`: en la terminal de Cubic, instala y deja la imagen lista.
+
+Las pruebas están en `tests/static/test_debian_xfce_desktop.py` y las
+mutaciones en `tests/mutations/mutations.d/debian-xfce-desktop.toml`.
+
+## Generar la ISO
+
+1. `cubic`, proyecto `~/churros-xfce`, ISO original
+   `churros-live-2.0-alpha-amd64-2026.12.23.iso`. Siguiente hasta la terminal.
+2. En una terminal del host, desde la raíz del repo:
+   `sudo debian/xfce/stage-into-cubic.sh ~/churros-xfce`
+3. En la terminal de Cubic: `bash /root/churros-xfce/install-in-chroot.sh`
+4. Siguiente en Cubic sin tocar la lista de paquetes ni el kernel; compresión
+   zstd o xz y Generate. La ISO queda en `~/churros-xfce/`.

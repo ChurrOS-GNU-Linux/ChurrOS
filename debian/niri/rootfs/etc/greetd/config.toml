@@ -1,0 +1,12 @@
+# ChurrOS 2.0 (Debian): greetd + tuigreet abriendo la sesión niri.
+# En el Live, /usr/lib/live/config/0105-churros-greetd añade [initial_session]
+# (autologin del usuario Live) al arrancar. Ese cambio solo vive en la RAM del
+# Live: Calamares copia el squashfs, así que el sistema instalado arranca con
+# este archivo tal cual, sin autologin.
+
+[terminal]
+vt = 7
+
+[default_session]
+command = "tuigreet --time --asterisks --remember --sessions /usr/share/wayland-sessions --cmd niri-session"
+user = "_greetd"

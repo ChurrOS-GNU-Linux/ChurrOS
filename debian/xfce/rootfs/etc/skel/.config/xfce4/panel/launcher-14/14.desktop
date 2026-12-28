@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Configuración
+Comment=Configura ChurrOS
+Exec=xfce4-settings-manager
+Icon=org.xfce.settings.manager
+Terminal=false
+StartupNotify=true
+Categories=Settings;GTK;

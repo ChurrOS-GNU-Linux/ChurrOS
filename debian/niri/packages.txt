@@ -1,0 +1,62 @@
+# Paquetes de Debian 13 (trixie) para la sesión niri de ChurrOS 2.0.
+# niri y xwayland-satellite no están en trixie: niri va como binario aparte
+# (ver stage-into-cubic.sh). Sin xwayland-satellite no abren apps X11.
+
+# Sesión y login
+greetd
+tuigreet
+dbus-user-session
+xdg-desktop-portal-gtk
+gnome-keyring
+mate-polkit
+xdg-user-dirs
+
+# Escritorio
+waybar
+fuzzel
+foot
+mako-notifier
+swaybg
+swayidle
+swaylock
+wlogout
+grim
+slurp
+wl-clipboard
+brightnessctl
+playerctl
+libgl1-mesa-dri
+libegl-mesa0
+xwayland
+libxcb-cursor0
+
+# Audio, red y bluetooth
+pipewire-audio
+wireplumber
+network-manager
+network-manager-gnome
+blueman
+pavucontrol
+
+# Apps (todo GTK: nada de Qt salvo Calamares, que lo necesita)
+firefox-esr
+thunar
+btop
+mousepad
+celluloid
+
+# Controles: tema GTK, tema Qt 5/6 y pantallas
+nwg-look
+qt5ct
+qt6ct
+wdisplays
+gnome-themes-extra
+
+# Fuentes e iconos
+fonts-jetbrains-mono
+fonts-font-awesome
+fonts-noto-core
+fonts-noto-color-emoji
+adwaita-icon-theme
+gnome-icon-theme
+python3

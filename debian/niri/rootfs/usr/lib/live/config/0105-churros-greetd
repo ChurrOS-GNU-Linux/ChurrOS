@@ -1,0 +1,77 @@
+#!/bin/sh
+
+# shellcheck disable=SC1091
+. /usr/lib/live/config.sh
+
+## ChurrOS: autologin del usuario Live en greetd (niri).
+## Mismo esquema que 0100-lightdm de live-config: respeta noautologin,
+## nox11autologin y username=.
+
+#set -e
+
+Cmdline ()
+{
+	for _PARAMETER in ${LIVE_CONFIG_CMDLINE}
+	do
+		case "${_PARAMETER}" in
+			live-config.noautologin|noautologin)
+				LIVE_CONFIG_NOAUTOLOGIN="true"
+				;;
+
+			live-config.nox11autologin|nox11autologin)
+				LIVE_CONFIG_NOX11AUTOLOGIN="true"
+				;;
+
+			live-config.username=*|username=*)
+				LIVE_USERNAME="${_PARAMETER#*username=}"
+				;;
+		esac
+	done
+}
+
+Init ()
+{
+	case "${LIVE_CONFIG_NOAUTOLOGIN}" in
+		true)
+			exit 0
+			;;
+	esac
+
+	case "${LIVE_CONFIG_NOX11AUTOLOGIN}" in
+		true)
+			exit 0
+			;;
+	esac
+
+	if ! pkg_is_installed "greetd" || \
+	   component_was_executed "churros-greetd"
+	then
+		exit 0
+	fi
+
+	printf " churros-greetd"
+}
+
+Config ()
+{
+	if [ -e /etc/greetd/config.toml ] && \
+	   ! grep -q '^\[initial_session\]' /etc/greetd/config.toml
+	then
+		cat >> /etc/greetd/config.toml << EOF
+
+[initial_session]
+command = "niri-session"
+user = "${LIVE_USERNAME}"
+EOF
+	fi
+
+	# Avoid xinit
+	touch /var/lib/live/config/xinit
+
+	# Creating state file
+	touch /var/lib/live/config/churros-greetd
+}
+
+Cmdline
+Init
+Config

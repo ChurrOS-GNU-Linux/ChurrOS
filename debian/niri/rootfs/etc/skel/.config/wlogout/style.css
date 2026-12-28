@@ -1,0 +1,59 @@
+/* ChurrOS session menu: opaque, readable, packaged icons. */
+* {
+    background-image: none;
+    box-shadow: none;
+}
+window {
+    background-color: #21130f;
+}
+button {
+    border-radius: 20px;
+    border: 2px solid #b66d3c;
+    color: #f4e5db;
+    background-color: #2a1612;
+    margin: 10px;
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: 48px 48px;
+    min-width: 220px;
+    font-family: "Noto Sans";
+    font-size: 18px;
+    font-weight: bold;
+}
+button:focus, button:active, button:hover {
+    background-color: #51352b;
+    border-color: #de8636;
+    color: #ffffff;
+    outline-style: none;
+}
+#lock {
+    background-image: image(url("/usr/share/churros/wlogout/icons/lock.svg"));
+}
+#logout {
+    background-image: image(url("/usr/share/churros/wlogout/icons/logout.svg"));
+}
+#suspend {
+    background-image: image(url("/usr/share/churros/wlogout/icons/suspend.svg"));
+}
+#hibernate {
+    background-image: image(url("/usr/share/churros/wlogout/icons/hibernate.svg"));
+}
+#shutdown {
+    background-image: image(url("/usr/share/churros/wlogout/icons/shutdown.svg"));
+}
+#reboot {
+    background-image: image(url("/usr/share/churros/wlogout/icons/reboot.svg"));
+}
+
+/* wlogout 1.x fills its grid with placeholders when fewer than six entries
+   are displayed; keep the slot but make unavailable actions harmless. */
+#hibernate-unavailable {
+    background-image: image(url("/usr/share/churros/wlogout/icons/hibernate.svg"));
+}
+#suspend-unavailable {
+    background-image: image(url("/usr/share/churros/wlogout/icons/suspend.svg"));
+}
+#hibernate-unavailable, #suspend-unavailable {
+    opacity: 0.55;
+    border-color: #87634e;
+}

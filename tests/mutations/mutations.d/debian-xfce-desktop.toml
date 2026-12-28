@@ -1,0 +1,73 @@
+# Edición XFCE de ChurrOS 2.0 sobre Debian 13 (debian/xfce, Cubic).
+
+[[mutation]]
+name = "Debian XFCE: lanzador del panel con un programa que solo existe en Arch"
+file = "debian/xfce/rootfs/etc/skel/.config/xfce4/panel/launcher-14/14.desktop"
+find = "Exec=xfce4-settings-manager"
+replace = "Exec=churros-settings"
+caught_by = "tests.static.test_debian_xfce_desktop.DebianXfceCommandsTest"
+expect = "[debian-xfce-commands]"
+why = "churros-settings es una app Rust de la edición Arch; en Debian el botón no abriría nada."
+
+[[mutation]]
+name = "Debian XFCE: favorito de Whisker con el nombre de Firefox de Arch"
+file = "debian/xfce/rootfs/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml"
+find = "<value type=\"string\" value=\"firefox-esr.desktop\"/>"
+replace = "<value type=\"string\" value=\"firefox.desktop\"/>"
+caught_by = "tests.static.test_debian_xfce_desktop.DebianXfceCommandsTest.test_whisker_favorites_exist"
+expect = "[debian-xfce-favorites]"
+why = "Debian instala firefox-esr.desktop: el favorito desaparecería del menú."
+
+[[mutation]]
+name = "Debian XFCE: volver a atar las teclas de volumen en los atajos"
+file = "debian/xfce/rootfs/etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/xfce4-keyboard-shortcuts.xml"
+find = "      <property name=\"Print\" type=\"string\" value=\"xfce4-screenshooter -f\"/>\n"
+replace = "      <property name=\"Print\" type=\"string\" value=\"xfce4-screenshooter -f\"/>\n      <property name=\"XF86AudioRaiseVolume\" type=\"string\" value=\"pactl set-sink-volume @DEFAULT_SINK@ +5%\"/>\n"
+caught_by = "tests.static.test_debian_xfce_desktop.DebianXfceKeysTest.test_volume_and_brightness_keys_not_duplicated"
+expect = "[debian-xfce-keys]"
+why = "El plugin pulseaudio ya atrapa la tecla: dos programas la pelearían y una de las dos falla."
+
+[[mutation]]
+name = "Debian XFCE: autologin fijo en el drop-in de LightDM"
+file = "debian/xfce/rootfs/etc/lightdm/lightdm.conf.d/50-churros.conf"
+find = "user-session=xfce\n"
+replace = "user-session=xfce\nautologin-user=user\n"
+caught_by = "tests.static.test_debian_xfce_desktop.DebianXfceLoginTest.test_lightdm_dropin"
+expect = "[debian-xfce-lightdm]"
+why = "El sistema instalado heredaría el autologin del Live; lo deciden live-config y Calamares."
+
+[[mutation]]
+name = "Debian XFCE: la purga puede llevarse LightDM"
+file = "debian/xfce/install-in-chroot.sh"
+find = "(calamares|lightdm|lightdm-gtk-greeter|"
+replace = "(calamares|lightdm-gtk-greeter|"
+caught_by = "tests.static.test_debian_xfce_desktop.DebianXfceLoginTest.test_install_guards_live_autologin"
+expect = "[debian-xfce-purge-guard]"
+why = "Una línea nueva en purge.txt podría dejar la ISO sin pantalla de login."
+
+[[mutation]]
+name = "Debian XFCE: agente polkit de una ruta que no existe en trixie"
+file = "debian/xfce/rootfs/etc/xdg/autostart/churros-polkit-mate.desktop"
+find = "\nExec=/usr/libexec/polkit-mate-authentication-agent-1\n"
+replace = "\nExec=/usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1\n"
+caught_by = "tests.static.test_debian_xfce_desktop.DebianXfceLoginTest.test_polkit_agent_autostart"
+expect = "[debian-xfce-polkit]"
+why = "Sin agente, las apps que piden permisos de administrador fallan sin preguntar la contraseña."
+
+[[mutation]]
+name = "Debian XFCE: el fondo se reaplica en cada inicio de sesión"
+file = "debian/xfce/rootfs/usr/local/bin/churros-xfce-wallpaper"
+find = "[ -e \"$MARK\" ] && exit 0\n"
+replace = ""
+caught_by = "tests.static.test_debian_xfce_desktop.DebianXfceWallpaperTest.test_wallpaper_set_per_output_once"
+expect = "[debian-xfce-wallpaper]"
+why = "Se pisaría el fondo que el usuario elija después."
+
+[[mutation]]
+name = "Debian XFCE: volver a instalar Symbola"
+file = "debian/xfce/packages.txt"
+find = "fonts-noto-color-emoji\n"
+replace = "fonts-noto-color-emoji\nfonts-symbola\n"
+caught_by = "tests.static.test_debian_xfce_desktop.DebianXfceEmojiTest.test_symbola_not_shipped"
+expect = "[debian-xfce-emoji]"
+why = "Fontconfig prefería Symbola a Noto Color Emoji para algunos emojis."

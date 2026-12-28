@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Pone el fondo de ChurrOS en XFCE la primera vez que el usuario inicia sesión.
+#
+# xfdesktop guarda el fondo en /backdrop/screen0/monitor<salida RandR>/
+# workspace<N>/last-image. El nombre de la salida (Virtual-1 en QEMU, eDP-1 o
+# HDMI-1 en hardware real) no se conoce al crear la imagen, así que no puede
+# ir en el skel. Se crean las propiedades (-n) para cada salida conectada y
+# cada escritorio, y se deja una marca: si luego el usuario cambia el fondo,
+# no se le vuelve a pisar.
+set -eu
+
+IMAGE="${1:-/usr/share/churros/wallpapers/default.png}"
+MARK="${XDG_CONFIG_HOME:-$HOME/.config}/churros/xfce-wallpaper-applied"
+
+[ -e "$MARK" ] && exit 0
+[ -f "$IMAGE" ] || { echo "churros-xfce-wallpaper: no existe $IMAGE" >&2; exit 1; }
+command -v xfconf-query >/dev/null || exit 0
+
+outputs() {
+    xrandr --query 2>/dev/null | awk '$2 == "connected" { print $1 }'
+}
+
+# En el arranque las salidas tardan un momento en aparecer.
+found=""
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+    found=$(outputs)
+    [ -n "$found" ] && break
+    sleep 1
+done
+
+count=$(xfconf-query -c xfwm4 -p /general/workspace_count 2>/dev/null || echo 4)
+case "$count" in ''|*[!0-9]*) count=4 ;; esac
+[ "$count" -ge 1 ] || count=1
+
+set_prop() {
+    xfconf-query -c xfce4-desktop -p "$1" -n -t "$2" -s "$3"
+}
+
+for out in ${found:-0}; do
+    ws=0
+    while [ "$ws" -lt "$count" ]; do
+        base="/backdrop/screen0/monitor${out}/workspace${ws}"
+        set_prop "$base/last-image" string "$IMAGE"
+        set_prop "$base/image-style" int 5
+        set_prop "$base/color-style" int 0
+        ws=$((ws + 1))
+    done
+done
+
+mkdir -p "$(dirname "$MARK")"
+: > "$MARK"

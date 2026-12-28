@@ -1,0 +1,47 @@
+# Entradas .desktop que no salen en el menú Whisker. Se ocultan con un
+# archivo Hidden=true del mismo nombre en /usr/local/share/applications,
+# que va antes que /usr/share en XDG_DATA_DIRS y sobrevive a apt upgrade.
+blueman-adapters
+debian-uxterm
+debian-xterm
+fcitx5-configtool
+fcitx5-wayland-launcher
+fcitx-config-gtk3
+fortune
+gcr-prompter
+gcr-viewer
+google-maps-geo-handler
+openstreetmap-geo-handler
+wheelmap-geo-handler
+ibus-setup-mozc-jp
+setup-mozc
+im-config
+kasumi
+kbd-layout-viewer5
+kdesystemsettings
+systemsettings
+ktelnetservice6
+nautilus-autorun-software
+nm-applet
+org.fcitx.fcitx5-config-qt
+org.fcitx.Fcitx5
+org.fcitx.fcitx5-migrator
+org.fcitx.fcitx5-qt5-gui-wrapper
+org.fcitx.fcitx5-qt6-gui-wrapper
+org.gnome.Nautilus
+org.gnome.Zenity
+org.kde.kded6
+org.kde.kiod6
+org.kde.kwalletd6
+python3.13
+synaptic
+uim
+user-dirs-update-gtk
+vim
+xdg-desktop-portal-gnome
+xdg-desktop-portal-gtk
+xiterm+thai
+debian-reference-common
+htop
+mpv
+lightdm-gtk-greeter-settings

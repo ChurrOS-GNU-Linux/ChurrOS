@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Agente de autenticación (polkit)
+Comment=Pide la contraseña cuando una app necesita permisos de administrador
+# mate-polkit no trae entrada de autostart y polkit-gnome no está en trixie.
+Exec=/usr/libexec/polkit-mate-authentication-agent-1
+TryExec=/usr/libexec/polkit-mate-authentication-agent-1
+OnlyShowIn=XFCE;
+NoDisplay=true
+X-XFCE-Autostart-Override=true

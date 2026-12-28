@@ -1,0 +1,79 @@
+# Paquetes de Debian 13 (trixie) para la edición XFCE de ChurrOS 2.0.
+# Se instalan con --no-install-recommends (install-in-chroot.sh), así que
+# todo lo que haga falta tiene que estar aquí.
+
+# Xorg y login (LightDM: live-config y Calamares ya saben configurarlo)
+xserver-xorg
+xserver-xorg-input-all
+xserver-xorg-video-all
+x11-xserver-utils
+libgl1-mesa-dri
+libglx-mesa0
+lightdm
+lightdm-gtk-greeter
+dbus-user-session
+gnome-keyring
+libpam-gnome-keyring
+polkitd
+mate-polkit
+xdg-user-dirs
+xdg-utils
+xdg-desktop-portal-gtk
+
+# Escritorio XFCE 4.20
+xfce4-session
+xfwm4
+xfdesktop4
+xfce4-panel
+xfce4-settings
+xfconf
+xfce4-helpers
+libxfce4ui-utils
+xfce4-whiskermenu-plugin
+xfce4-pulseaudio-plugin
+xfce4-power-manager
+xfce4-power-manager-plugins
+xfce4-notifyd
+xfce4-screensaver
+xfce4-screenshooter
+xfce4-taskmanager
+xfce4-terminal
+thunar
+thunar-archive-plugin
+thunar-volman
+tumbler
+udisks2
+xarchiver
+mousepad
+ristretto
+
+# Audio, red, bluetooth e impresoras
+pipewire-audio
+wireplumber
+network-manager
+network-manager-gnome
+blueman
+pavucontrol
+cups
+system-config-printer
+
+# Apps
+firefox-esr
+btop
+celluloid
+atril
+galculator
+
+# Temas, iconos y fuentes (Papirus es SVG: hace falta librsvg2-common)
+gnome-themes-extra
+adwaita-icon-theme
+papirus-icon-theme
+librsvg2-common
+gtk-update-icon-cache
+fonts-noto-core
+fonts-noto-color-emoji
+fonts-jetbrains-mono
+
+# Máquinas virtuales (portapapeles y redimensionado en QEMU/SPICE)
+spice-vdagent
+python3

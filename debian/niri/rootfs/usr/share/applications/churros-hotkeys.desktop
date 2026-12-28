@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Atajos de teclado
+Comment=Muestra los atajos de niri (también con Super+Shift+/)
+Exec=niri msg action show-hotkey-overlay
+Icon=preferences-desktop-keyboard-shortcuts
+Categories=Settings;

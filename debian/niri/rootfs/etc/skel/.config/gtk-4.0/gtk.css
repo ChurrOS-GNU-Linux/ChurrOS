@@ -1,0 +1,32 @@
+/* =========================================================
+ * ChurrOS — XFCE Dark Glass & Orange Accent Theme (GTK 4)
+ * ========================================================= */
+
+@define-color accent_color #F97316;
+@define-color accent_bg_color #F97316;
+@define-color accent_fg_color #FFFFFF;
+@define-color destructive_color #EF4444;
+@define-color destructive_bg_color #EF4444;
+@define-color destructive_fg_color #FFFFFF;
+@define-color success_color #22C55E;
+@define-color warning_color #F59E0B;
+@define-color window_bg_color #141414;
+@define-color window_fg_color #FFFFFF;
+@define-color view_bg_color #18181B;
+@define-color view_fg_color #FFFFFF;
+@define-color headerbar_bg_color rgba(20, 20, 20, 0.95);
+@define-color headerbar_fg_color #FFFFFF;
+@define-color card_bg_color rgba(255, 255, 255, 0.05);
+@define-color card_fg_color #FFFFFF;
+@define-color dialog_bg_color #18181B;
+@define-color dialog_fg_color #FFFFFF;
+@define-color popover_bg_color #18181B;
+@define-color popover_fg_color #FFFFFF;
+
+row:selected,
+row:selected:focus,
+listview row:selected,
+listview row:selected:focus {
+    background-color: var(--accent, #F97316);
+    color: #FFFFFF;
+}

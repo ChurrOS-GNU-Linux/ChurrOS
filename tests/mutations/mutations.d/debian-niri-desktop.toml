@@ -1,0 +1,62 @@
+[[mutation]]
+name = "Debian Niri: volver a seleccionar el portal GNOME defectuoso"
+file = "debian/niri/rootfs/usr/share/xdg-desktop-portal/niri-portals.conf"
+find = "default=gtk;"
+replace = "default=gnome;gtk;"
+caught_by = "tests.static.test_debian_niri_desktop.DebianNiriDesktopTest.test_portal_preference"
+expect = "[debian-portal]"
+why = "El backend GNOME se cerraba con SIGSEGV y Waybar agotaba el tiempo de inicio."
+
+[[mutation]]
+name = "Debian Niri: duplicar el autostart de Waybar"
+file = "debian/niri/rootfs/etc/skel/.config/niri/config.kdl"
+find = "// Waybar inicia una sola vez mediante waybar.service (graphical-session.target)."
+replace = "spawn-at-startup \"waybar\""
+caught_by = "tests.static.test_debian_niri_desktop.DebianNiriDesktopTest.test_waybar_single_start"
+expect = "[debian-waybar]"
+why = "El servicio global ya inicia Waybar."
+
+[[mutation]]
+name = "Debian Niri: forzar zsh no instalado en Foot"
+file = "debian/niri/rootfs/etc/skel/.config/foot/foot.ini"
+find = "# Usar el shell del usuario (bash en la imagen Debian)."
+replace = "shell=zsh"
+caught_by = "tests.static.test_debian_niri_desktop.DebianNiriDesktopTest.test_foot_uses_login_shell"
+expect = "[debian-foot]"
+why = "El emulador no abría terminal al pedir un ejecutable no incluido."
+
+[[mutation]]
+name = "Debian Niri: usar una sección de colores de Foot no soportada"
+file = "debian/niri/rootfs/etc/skel/.config/foot/foot.ini"
+find = "[colors]"
+replace = "[colors-dark]"
+caught_by = "tests.static.test_debian_niri_desktop.DebianNiriDesktopTest.test_foot_legacy_colors_section"
+expect = "[debian-foot-colors]"
+why = "La versión instalada 1.21 no reconoce colors-dark."
+
+[[mutation]]
+name = "Debian Niri: abrir Pavucontrol con el backend Wayland roto"
+file = "debian/niri/rootfs/usr/local/bin/pavucontrol"
+find = "    GDK_BACKEND=x11\n"
+replace = ""
+caught_by = "tests.static.test_debian_niri_desktop.DebianNiriGtk4FallbackTest.test_gtk4_apps_use_x11_wrapper"
+expect = "[debian-gtk4-x11]"
+why = "Pavucontrol (GTK4) no abre en Wayland dentro de la VM; por X11 funciona."
+
+[[mutation]]
+name = "Debian Niri: activar Celluloid por D-Bus sin el respaldo X11"
+file = "debian/niri/rootfs/usr/local/share/dbus-1/services/io.github.celluloid_player.Celluloid.service"
+find = "Exec=/usr/local/bin/celluloid "
+replace = "Exec=/usr/bin/celluloid "
+caught_by = "tests.static.test_debian_niri_desktop.DebianNiriGtk4FallbackTest.test_celluloid_dbus_activation_uses_wrapper"
+expect = "[debian-celluloid-dbus]"
+why = "Celluloid es DBusActivatable: el servicio de /usr/share saltaría el envoltorio."
+
+[[mutation]]
+name = "Debian Niri: volver a instalar Symbola"
+file = "debian/niri/packages.txt"
+find = "fonts-noto-color-emoji\n"
+replace = "fonts-noto-color-emoji\nfonts-symbola\n"
+caught_by = "tests.static.test_debian_niri_desktop.DebianNiriEmojiTest.test_symbola_not_shipped"
+expect = "[debian-emoji]"
+why = "Fontconfig prefería Symbola a Noto Color Emoji para algunos emojis."

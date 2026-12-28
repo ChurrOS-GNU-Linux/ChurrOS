@@ -1,0 +1,25 @@
+# Basura de Debian que se purga del chroot (install-in-chroot.sh).
+# Simulado contra el dpkg del chroot: no arrastra calamares ni task-*.
+# NO añadir kded6, kio6 ni libkf6*: Calamares depende de ellos.
+nautilus
+nautilus-data
+xdg-desktop-portal-gnome
+kasumi
+xterm
+xiterm+thai
+htop
+synaptic
+fortune-mod
+fortunes-debian-hints
+fortunes-it
+debian-reference-common
+debian-reference-es
+debian-reference-it
+systemsettings
+plasma-activities-bin
+im-config
+fcitx5*
+uim*
+mozc-*
+anthy*
+fonts-symbola

@@ -1,0 +1,48 @@
+#!/usr/bin/python3
+"""Open wlogout with safely disabled actions that logind reports as unavailable."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+def load_layout(path):
+    decoder = json.JSONDecoder()
+    content = path.read_text().lstrip()
+    while content:
+        item, end = decoder.raw_decode(content)
+        yield item
+        content = content[end:].lstrip()
+
+def available(method):
+    try:
+        result = subprocess.run(
+            ["busctl", "call", "org.freedesktop.login1",
+             "/org/freedesktop/login1", "org.freedesktop.login1.Manager", method],
+            capture_output=True, text=True, timeout=2, check=True,
+        )
+    except (OSError, subprocess.SubprocessError):
+        # Keep the normal layout if logind could not be queried.
+        return True
+    return result.stdout.strip() not in ('s "no"', 's "na"')
+
+def main():
+    config_dir = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    layout = config_dir / "wlogout/layout"
+    if not layout.is_file():
+        layout = Path("/etc/wlogout/layout")
+    methods = {"suspend": "CanSuspend", "hibernate": "CanHibernate"}
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", prefix="churros-wlogout-") as tmp:
+        for entry in load_layout(layout):
+            method = methods.get(entry.get("label"))
+            if method is not None and not available(method):
+                entry = dict(entry)
+                entry["label"] += "-unavailable"
+                entry["text"] += " (no disponible)"
+                entry["action"] = "/usr/bin/true"
+            tmp.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        tmp.flush()
+        return subprocess.call(["/usr/bin/wlogout", "-l", tmp.name, "-b", "3"])
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Terminal
+Comment=Emulador de terminal
+Exec=xfce4-terminal
+Icon=org.xfce.terminal
+Terminal=false
+StartupNotify=true
+Categories=System;TerminalEmulator;Utility;GTK;
