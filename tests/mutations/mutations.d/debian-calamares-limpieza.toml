@@ -1,0 +1,44 @@
+[[mutation]]
+name = "Debian Calamares: sudo vuelve a ser automático en niri"
+file = "debian/niri/packages.txt"
+find = "\nsudo\n"
+replace = "\n"
+caught_by = "tests.static.test_debian_calamares_cleanup.CalamaresCleanup.test_admin_and_disk_tools_are_manual"
+expect = "[debian-calamares-limpieza]"
+why = "El autoremove de Calamares se llevaba sudo y la instalación abortaba (Refusing to remove sudo)."
+
+[[mutation]]
+name = "Debian Calamares: cryptsetup vuelve a ser automático en XFCE"
+file = "debian/xfce/packages.txt"
+find = "\ncryptsetup\n"
+replace = "\n"
+caught_by = "tests.static.test_debian_calamares_cleanup.CalamaresCleanup.test_admin_and_disk_tools_are_manual"
+expect = "[debian-calamares-limpieza]"
+why = "Sin cryptsetup el sistema instalado no abre un disco cifrado."
+
+[[mutation]]
+name = "Debian Calamares: niri no mira lo que quitaría la limpieza"
+file = "debian/niri/install-in-chroot.sh"
+find = "if [ -n \"$LOST\" ]; then"
+replace = "if false; then"
+caught_by = "tests.static.test_debian_calamares_cleanup.CalamaresCleanup.test_stops_if_it_would_remove_a_listed_package"
+expect = "[debian-calamares-limpieza]"
+why = "La ISO se construía y la instalación fallaba al final, en el autoremove de Calamares."
+
+[[mutation]]
+name = "Debian Calamares: XFCE simula sin autoremove"
+file = "debian/xfce/install-in-chroot.sh"
+find = "apt-get -s --purge --auto-remove remove \"${LIVE_PKGS[@]}\""
+replace = "apt-get -s --purge remove \"${LIVE_PKGS[@]}\""
+caught_by = "tests.static.test_debian_calamares_cleanup.CalamaresCleanup.test_simulates_what_calamares_removes"
+expect = "[debian-calamares-limpieza]"
+why = "Sin --auto-remove la simulación no ve lo que se lleva el autoremove de Calamares."
+
+[[mutation]]
+name = "Debian Calamares: un fallo de la simulación no para el build"
+file = "debian/niri/install-in-chroot.sh"
+find = "SIMULATION=$(apt-get -s --purge --auto-remove remove \"${LIVE_PKGS[@]}\")"
+replace = "SIMULATION=$(apt-get -s --purge --auto-remove remove \"${LIVE_PKGS[@]}\" || true)"
+caught_by = "tests.static.test_debian_calamares_cleanup.CalamaresCleanup.test_stops_if_the_simulation_fails"
+expect = "[debian-calamares-limpieza]"
+why = "Si apt-get falla, la simulación saldría vacía y daría la ISO por buena."

@@ -26,6 +26,16 @@ class DebianNiriDesktopTest(unittest.TestCase):
         packages = (ROOT / "packages.txt").read_text().split()
         self.assertIn("libseat1", packages, "[debian-libseat] niri no arranca sin libseat1")
 
+    def test_installer_window_fits_the_screen(self):
+        # Flotante, Calamares se agrandaba para que cupiera cada página: a
+        # 1280x800 el botón Instalar del resumen quedaba fuera de la pantalla.
+        kdl = (ROOT / "rootfs/etc/skel/.config/niri/config.kdl").read_text()
+        rule = re.search(r'window-rule \{\s*match app-id="\^calamares\$"(.*?)\n\}', kdl, re.S)
+        self.assertIsNotNone(rule, "[debian-calamares-ventana] no hay regla para Calamares")
+        self.assertIn("open-maximized true", rule.group(1), "[debian-calamares-ventana] Calamares no se maximiza")
+        self.assertNotIn("open-floating true", rule.group(1),
+                         "[debian-calamares-ventana] flotante, el resumen se sale de la pantalla")
+
     def test_foot_uses_login_shell(self):
         foot = (ROOT / "rootfs/etc/skel/.config/foot/foot.ini").read_text()
         self.assertIsNone(re.search(r"(?m)^\s*shell\s*=.*$", foot), "[debian-foot] use the user's installed login shell")

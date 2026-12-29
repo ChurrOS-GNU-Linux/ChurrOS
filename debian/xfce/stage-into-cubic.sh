@@ -37,6 +37,12 @@ install -d "$DEST/calamares-branding"
 install -m0644 "$REPO"/installer/calamares/branding/churros/* "$DEST/calamares-branding/"
 install -m0644 "$REPO"/debian/calamares-branding/* "$DEST/calamares-branding/"
 sed -i 's/@EDITION@/XFCE/g' "$DEST/calamares-branding/show.qml"
+# Calamares en btrfs (@ y @home): sin btrfs no hay snapshot antes de actualizar.
+install -d "$DEST/calamares-modules"
+install -m0644 "$REPO"/debian/calamares-modules/*.conf "$DEST/calamares-modules/"
+# sources-final propio: el de Debian duplica debian.sources en sources.list.
+install -d "$DEST/calamares-helpers"
+install -m0755 "$REPO"/debian/calamares-helpers/calamares-sources-final "$DEST/calamares-helpers/"
 install -d "$DEST/calamares-launcher"
 install -m0644 "$REPO"/debian/calamares-launcher/calamares-install-debian.desktop "$DEST/calamares-launcher/"
 chown -R root:root "$DEST"

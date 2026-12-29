@@ -69,3 +69,26 @@ python3
 packagekit
 package-update-indicator
 gnome-package-updater
+# churros-apt-snapshot (snapshot btrfs antes de cada cambio de paquetes).
+btrfs-progs
+
+# En la base Debian estos vienen como automáticos de live-task-recommended.
+# Calamares quita live-task-* al instalar y su autoremove se los llevaría:
+# sin sudo la instalación aborta ("Refusing to remove sudo"), sin cryptsetup
+# o lvm2 no se abren discos cifrados o LVM, sin os-prober update-grub no ve
+# otros sistemas. Instalarlos aquí los marca como manuales.
+# install-in-chroot.sh comprueba que Calamares no quite nada de esta lista.
+sudo
+pkexec
+polkitd
+cryptsetup
+# Disco cifrado en Calamares: sin esto el sistema instalado depende de bajarlo
+# del repo de la ISO o de Internet durante la instalación.
+cryptsetup-initramfs
+lvm2
+os-prober
+openssh-client
+rsync
+usbutils
+lsb-release
+switcheroo-control

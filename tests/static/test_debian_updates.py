@@ -148,6 +148,11 @@ class Wiring(unittest.TestCase):
         hidden = (ROOT / "debian/xfce/hidden-apps.txt").read_text().split()
         self.assertFalse([h for h in hidden if "package-update-indicator" in h or "PackageUpdater" in h])
 
+    def test_snapshot_tool_is_installed(self):
+        for edition in EDITIONS:
+            packages = (ROOT / f"debian/{edition}/packages.txt").read_text().split()
+            self.assertIn("btrfs-progs", packages, f"[debian-btrfs] {edition}: churros-apt-snapshot llama a btrfs")
+
     def test_version_comes_from_the_branding(self):
         branding = (ROOT / "debian/calamares-branding/branding.desc").read_text()
         self.assertRegex(branding, r'(?m)^ *version: *"\d+(\.\d+)+"$')
@@ -156,6 +161,51 @@ class Wiring(unittest.TestCase):
              str(ROOT / "debian/calamares-branding/branding.desc")],
             capture_output=True, text=True).stdout.strip()
         self.assertRegex(script, r"^\d+(\.\d+)+$", "la orden de install-in-chroot no saca la versión")
+
+
+class InstallsOnBtrfs(unittest.TestCase):
+    """[debian-btrfs] Calamares instala en btrfs por defecto (/ en @, /home en @home).
+
+    La base Debian no trae partition.conf y Calamares usaba ext4: ahí
+    churros-apt-snapshot no hace nada y una actualización no tiene vuelta atrás.
+    """
+
+    MODULES = ROOT / "debian/calamares-modules"
+
+    def load(self, name):
+        try:
+            import yaml
+        except ImportError:  # pragma: no cover - CHURROS_STRICT lo marca como fallo
+            self.skipTest("PyYAML no disponible")
+        return yaml.safe_load((self.MODULES / name).read_text())
+
+    def test_partition_defaults_to_btrfs(self):
+        conf = self.load("partition.conf")
+        self.assertEqual(conf["defaultFileSystemType"], "btrfs", "[debian-btrfs] Calamares instala en ext4")
+        self.assertIn("btrfs", conf["availableFileSystemTypes"])
+        self.assertEqual(conf["efiSystemPartition"], "/boot/efi")
+
+    def test_root_and_home_in_their_own_subvolumes(self):
+        conf = self.load("mount.conf")
+        subvolumes = {s["mountPoint"]: s["subvolume"] for s in conf["btrfsSubvolumes"]}
+        self.assertEqual(subvolumes, {"/": "/@", "/home": "/@home"},
+                         "[debian-btrfs] el snapshot de la raíz se llevaría /home")
+        # El mount.conf entero sustituye al de calamares-settings-debian: no
+        # se puede perder ningún montaje del chroot de instalación.
+        mounts = {m["mountPoint"] for m in conf["extraMounts"]}
+        self.assertEqual(mounts, {"/proc", "/sys", "/dev", "/run", "/run/udev",
+                                  "/sys/firmware/efi/efivars", "/dev/pts"})
+
+    def test_both_editions_install_the_modules(self):
+        for edition in EDITIONS:
+            with self.subTest(edition=edition):
+                stage = (ROOT / f"debian/{edition}/stage-into-cubic.sh").read_text()
+                self.assertIn('install -m0644 "$REPO"/debian/calamares-modules/*.conf "$DEST/calamares-modules/"',
+                              stage, f"[debian-btrfs] {edition} no copia partition.conf/mount.conf")
+                install = (ROOT / f"debian/{edition}/install-in-chroot.sh").read_text()
+                self.assertIn('install -m0644 "$HERE"/calamares-modules/partition.conf '
+                              '"$HERE"/calamares-modules/mount.conf /etc/calamares/modules/',
+                              install, f"[debian-btrfs] {edition} no instala partition.conf/mount.conf")
 
 
 if __name__ == "__main__":

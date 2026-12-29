@@ -1,0 +1,44 @@
+[[mutation]]
+name = "Debian fuentes: sources-final vuelve a escribir los repositorios"
+file = "debian/calamares-helpers/calamares-sources-final"
+find = "if grep -q '^URIs:' \"$CHROOT/etc/apt/sources.list.d/debian.sources\" 2>/dev/null; then"
+replace = "if false; then"
+caught_by = "tests.static.test_debian_calamares_sources.SourcesFinal.test_no_repository_twice"
+expect = "[debian-fuentes]"
+why = "apt avisaba en cada actualización de repositorios configurados dos veces (sources.list y debian.sources)."
+
+[[mutation]]
+name = "Debian fuentes: XFCE no desvía el sources-final de Debian"
+file = "debian/xfce/install-in-chroot.sh"
+find = "install -m0755 \"$HERE/calamares-helpers/calamares-sources-final\" \"$SOURCES_FINAL\"\n"
+replace = ""
+caught_by = "tests.static.test_debian_calamares_sources.SourcesFinal.test_both_editions_divert_the_debian_helper"
+expect = "[debian-fuentes]"
+why = "La ISO XFCE seguiría instalando sources.list duplicado."
+
+[[mutation]]
+name = "Debian fuentes: sin sistema destino escribe igual"
+file = "debian/calamares-helpers/calamares-sources-final"
+find = "if [ -z \"$CHROOT\" ]; then"
+replace = "if false; then"
+caught_by = "tests.static.test_debian_calamares_sources.SourcesFinal.test_fails_without_a_target"
+expect = "[debian-fuentes]"
+why = "Con CHROOT vacío escribiría en /etc/apt del propio Live."
+
+[[mutation]]
+name = "Debian niri: Calamares vuelve a abrirse flotante"
+file = "debian/niri/rootfs/etc/skel/.config/niri/config.kdl"
+find = "    open-maximized true\n"
+replace = "    open-floating true\n"
+caught_by = "tests.static.test_debian_niri_desktop.DebianNiriDesktopTest.test_installer_window_fits_the_screen"
+expect = "[debian-calamares-ventana]"
+why = "Flotante, el resumen de Calamares crecía y el botón Instalar quedaba fuera de una pantalla de 800 px."
+
+[[mutation]]
+name = "Debian cifrado: cryptsetup-initramfs fuera de la imagen niri"
+file = "debian/niri/packages.txt"
+find = "\ncryptsetup-initramfs\n"
+replace = "\n"
+caught_by = "tests.static.test_debian_calamares_cleanup.CalamaresCleanup.test_encryption_does_not_depend_on_the_install_media"
+expect = "[debian-cifrado]"
+why = "El disco cifrado dependía de bajar cryptsetup-initramfs del repo de la ISO o de Internet al instalar."

@@ -1,0 +1,35 @@
+[[mutation]]
+name = "Debian Calamares: ext4 por defecto"
+file = "debian/calamares-modules/partition.conf"
+find = "defaultFileSystemType: \"btrfs\""
+replace = "defaultFileSystemType: \"ext4\""
+caught_by = "tests.static.test_debian_updates.InstallsOnBtrfs.test_partition_defaults_to_btrfs"
+expect = "[debian-btrfs]"
+why = "La base Debian instalaba en ext4: churros-apt-snapshot no hacía nada y una actualización no tenía vuelta atrás."
+
+[[mutation]]
+name = "Debian Calamares: /home dentro del subvolumen de la raíz"
+file = "debian/calamares-modules/mount.conf"
+find = "    - mountPoint: /home\n      subvolume: /@home\n"
+replace = ""
+caught_by = "tests.static.test_debian_updates.InstallsOnBtrfs.test_root_and_home_in_their_own_subvolumes"
+expect = "[debian-btrfs]"
+why = "Sin @home, volver a un snapshot de la raíz devolvería también /home a ese momento."
+
+[[mutation]]
+name = "Debian Calamares: XFCE no instala partition.conf/mount.conf"
+file = "debian/xfce/install-in-chroot.sh"
+find = "install -m0644 \"$HERE\"/calamares-modules/partition.conf \"$HERE\"/calamares-modules/mount.conf /etc/calamares/modules/\n"
+replace = ""
+caught_by = "tests.static.test_debian_updates.InstallsOnBtrfs.test_both_editions_install_the_modules"
+expect = "[debian-btrfs]"
+why = "La ISO XFCE seguiría instalando en ext4."
+
+[[mutation]]
+name = "Debian: sin btrfs-progs en niri"
+file = "debian/niri/packages.txt"
+find = "\nbtrfs-progs\n"
+replace = "\n"
+caught_by = "tests.static.test_debian_updates.Wiring.test_snapshot_tool_is_installed"
+expect = "[debian-btrfs]"
+why = "churros-apt-snapshot llama a btrfs: sin btrfs-progs, apt no instalaría nada en btrfs."

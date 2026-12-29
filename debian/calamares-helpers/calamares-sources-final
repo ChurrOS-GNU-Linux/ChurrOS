@@ -1,0 +1,30 @@
+#!/bin/sh
+#
+# ChurrOS: sustituye al calamares-sources-final de calamares-settings-debian
+# (install-in-chroot.sh lo instala con dpkg-divert; el de Debian queda en
+# calamares-sources-final.debian).
+#
+# El de Debian escribe un /etc/apt/sources.list completo, pero la imagen de
+# ChurrOS ya trae los mismos repositorios en
+# /etc/apt/sources.list.d/debian.sources: apt avisaba de que estaban
+# configurados dos veces. Si el sistema instalado tiene debian.sources, aquí
+# solo se deja una nota en sources.list; si no lo tiene, se usa el de Debian.
+
+CHROOT=$(mount | grep proc | grep calamares | awk '{print $3}' | sed -e "s#/proc##g")
+DEBIAN_HELPER="${CHURROS_SOURCES_FINAL_DEBIAN:-/usr/share/calamares/helpers/calamares-sources-final.debian}"
+
+if [ -z "$CHROOT" ]; then
+    echo "calamares-sources-final: no encuentro el sistema que se está instalando" >&2
+    exit 1
+fi
+
+if grep -q '^URIs:' "$CHROOT/etc/apt/sources.list.d/debian.sources" 2>/dev/null; then
+    cat > "$CHROOT/etc/apt/sources.list" << 'NOTE'
+# ChurrOS: los repositorios de Debian están en
+# /etc/apt/sources.list.d/debian.sources (formato deb822).
+# Ver https://wiki.debian.org/SourcesList
+NOTE
+    exit 0
+fi
+
+exec "$DEBIAN_HELPER" "$@"

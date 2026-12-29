@@ -39,6 +39,16 @@ branding de Calamares, en `tests/static/test_debian_calamares_branding.py` y
 3. En la terminal de Cubic: `bash /root/churros-xfce/install-in-chroot.sh`
    Al final comprueba dueños y setuid (`check-system-permissions.sh`): si
    algo del sistema es de un usuario o `sudo` no es setuid de root, para.
+   Antes simula lo que quita Calamares al instalar (`live-*` y su
+   autoremove): si se llevara algo de `packages.txt`, también para. En la base
+   Debian, `sudo`, `cryptsetup` o `lvm2` venían como automáticos y la
+   instalación abortaba en "Refusing to remove sudo"
+   (`tests/static/test_debian_calamares_cleanup.py`). Deja además Calamares en
+   btrfs por defecto (`debian/calamares-modules/`, ver
+   [Actualizaciones de 2.0](../../docs/actualizaciones-debian.md)), sin
+   repetir en `sources.list` los repositorios de `debian.sources`
+   (`debian/calamares-helpers/`) y con `cryptsetup-initramfs` en la imagen,
+   para que un disco cifrado no dependa del repo de la ISO ni de Internet.
 4. Siguiente en Cubic sin tocar la lista de paquetes ni el kernel; compresión
    zstd o xz y Generate. La ISO queda en `~/churros-xfce/`.
 5. Antes de publicarla: `./churros test --iso ~/churros-xfce/<ISO>`.

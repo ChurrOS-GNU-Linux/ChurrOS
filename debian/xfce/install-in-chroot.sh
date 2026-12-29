@@ -83,6 +83,18 @@ sed -i -E 's/^branding:[[:space:]]*.*/branding: churros/' /etc/calamares/setting
 grep -qx 'branding: churros' /etc/calamares/settings.conf ||
     { echo "No pude poner branding: churros en /etc/calamares/settings.conf" >&2; exit 1; }
 
+# btrfs por defecto con / en @ y /home en @home (partition.conf, mount.conf):
+# churros-apt-snapshot necesita btrfs para el snapshot antes de actualizar.
+install -m0644 "$HERE"/calamares-modules/partition.conf "$HERE"/calamares-modules/mount.conf /etc/calamares/modules/
+grep -qx 'defaultFileSystemType: "btrfs"' /etc/calamares/modules/partition.conf ||
+    { echo "Calamares no quedó en btrfs por defecto" >&2; exit 1; }
+
+# El sources-final de Debian escribe un sources.list con los mismos
+# repositorios que debian.sources (apt: "configured multiple times").
+SOURCES_FINAL=/usr/share/calamares/helpers/calamares-sources-final
+dpkg-divert --local --rename --divert "$SOURCES_FINAL.debian" --add "$SOURCES_FINAL" >/dev/null
+install -m0755 "$HERE/calamares-helpers/calamares-sources-final" "$SOURCES_FINAL"
+
 # Lanzador "Install ChurrOS" con el logo de ChurrOS en vez de "Install Debian".
 LAUNCHER=/usr/share/applications/calamares-install-debian.desktop
 dpkg-divert --local --rename --divert "$LAUNCHER.debian" --add "$LAUNCHER" >/dev/null
@@ -118,6 +130,21 @@ printf 'xfce\n' > /etc/churros-edition
 # quitan aquí).
 if dpkg-query -W -f='${db:Status-Abbrev}' unattended-upgrades 2>/dev/null | grep -q '^ii'; then
     apt-get purge -y unattended-upgrades
+fi
+
+echo "==> Lo que Calamares quita al instalar"
+# Calamares (packages.conf) quita live-boot, live-config, live-task-* y
+# calamares-settings-debian con autoremove: se va todo lo que solo ellos
+# traían. Se simula aquí lo mismo; si se llevara algo de packages.txt
+# (sudo: la instalación aborta; cryptsetup: un disco cifrado no abre), la
+# ISO no se construye.
+mapfile -t LIVE_PKGS < <(sed -n "s/^ *- '\([^']*\)'$/\1/p" /etc/calamares/modules/packages.conf)
+[ "${#LIVE_PKGS[@]}" -gt 0 ] || { echo "No encuentro qué quita Calamares en packages.conf" >&2; exit 1; }
+SIMULATION=$(apt-get -s --purge --auto-remove remove "${LIVE_PKGS[@]}")
+LOST=$(sed -n 's/^Purg \([^ ]*\).*/\1/p' <<<"$SIMULATION" | grep -Fx -f <(printf '%s\n' "${PKGS[@]}") || true)
+if [ -n "$LOST" ]; then
+    printf "Al instalar, Calamares quitaría paquetes de packages.txt: %s\n" "$(tr "\n" " " <<<"$LOST")" >&2
+    exit 1
 fi
 
 echo "==> Dueños y setuid del sistema"

@@ -97,10 +97,13 @@ window-rule {
     open-floating true
 }
 
-// Instalador: flotante para que no se estire a media pantalla.
+// Instalador: maximizado (no a media pantalla). Flotante, Calamares se
+// agranda solo para que quepa cada página y en el resumen el botón Instalar
+// quedaba fuera de una pantalla de 800 px de alto; maximizado, el resumen se
+// desplaza dentro de la ventana.
 window-rule {
     match app-id="^calamares$"
-    open-floating true
+    open-maximized true
 }
 
 window-rule {
