@@ -8,7 +8,9 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::mpsc::TryRecvError;
 
-use crate::services::update::{root_space, snapshot_summary, CheckFailed, Snapshot, SnapshotList, UpdateService};
+use crate::services::update::{
+    root_space, snapshot_summary, CheckFailed, Migration, Snapshot, SnapshotList, UpdateService,
+};
 use crate::widgets::combo_row::ComboRow;
 use crate::widgets::group::Group;
 use crate::widgets::page::Page;
@@ -64,6 +66,14 @@ pub fn build(navigator: gtk::Stack) -> Page {
     repair_group.borrow().widget().set_visible(false);
     page.add(repair_group.borrow().widget());
     show_pending_repair(&repair_group, &log_view);
+
+    // ---------- Migración a ChurrOS 2.0 (Debian) ----------
+    // Oculta salvo que el servidor la ofrezca para esta edición y versión
+    // (hoy, solo niri). Nunca se instala sola: botón, diálogo y contraseña.
+    let migration_group = Rc::new(RefCell::new(Group::new("ChurrOS 2.0")));
+    migration_group.borrow().widget().set_visible(false);
+    page.add(migration_group.borrow().widget());
+    show_migration(&migration_group, &log_view);
 
     // ---------- Automáticas ----------
     let mut auto_group = Group::new("Avisos de actualización");
@@ -687,6 +697,170 @@ fn show_pending_repair(group: &Rc<RefCell<Group>>, log_view: &Rc<RefCell<Option<
         }
         Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
         Err(std::sync::mpsc::TryRecvError::Disconnected) => glib::ControlFlow::Break,
+    });
+}
+
+fn migration_row(title: &str, subtitle: &str, callback: Option<Box<dyn Fn(&gtk::Button)>>) -> Row {
+    Row::new(title, Some(subtitle), Some("system.svg"), None, None, callback)
+}
+
+fn reboot_row() -> Row {
+    migration_row(
+        "Reiniciar ahora",
+        "Al arrancar, ChurrOS 2.0 termina la actualización (un par de minutos)",
+        Some(Box::new(|_| churros_services::power::restart())),
+    )
+}
+
+/// Ofrece la migración a ChurrOS 2.0 si `churros-update-utils migrate-check`
+/// la da por disponible. Un fallo de la comprobación no enseña nada.
+fn show_migration(group: &Rc<RefCell<Group>>, log_view: &Rc<RefCell<Option<gtk::TextView>>>) {
+    let (tx, rx) = std::sync::mpsc::channel::<Result<Migration, CheckFailed>>();
+    std::thread::spawn(move || {
+        let _ = tx.send(UpdateService::check_migration());
+    });
+    let group = Rc::clone(group);
+    let log_view = Rc::clone(log_view);
+    glib::timeout_add_local(std::time::Duration::from_millis(250), move || match rx.try_recv() {
+        Ok(Ok(Migration::Available { to, bytes, blockers })) => {
+            let mut g = group.borrow_mut();
+            g.add(&migration_row(
+                &format!("ChurrOS {to} disponible"),
+                &format!(
+                    "La nueva base de ChurrOS, sobre Debian. Se conservan tus archivos, tu usuario y \
+                     contraseña, el Wi-Fi y los ajustes de tus aplicaciones; el escritorio pasa a la \
+                     configuración de ChurrOS {to} y la tuya queda guardada en ~/.arch-old. \
+                     Descarga {} MB.",
+                    bytes / 1_048_576
+                ),
+                None,
+            ));
+            if blockers.is_empty() {
+                let log = Rc::clone(&log_view);
+                let group_c = Rc::clone(&group);
+                let to_c = to.clone();
+                g.add(&migration_row(
+                    &format!("Actualizar a ChurrOS {to}"),
+                    "Pide la contraseña de administrador; mientras se prepara puedes seguir usando el equipo",
+                    Some(Box::new(move |button| confirm_migration(&to_c, button, &log, &group_c))),
+                ));
+            } else {
+                for blocker in &blockers {
+                    g.add(&migration_row("Todavía no se puede actualizar este equipo", blocker, None));
+                }
+            }
+            g.widget().set_visible(true);
+            glib::ControlFlow::Break
+        }
+        Ok(Ok(Migration::Prepared { to })) => {
+            let mut g = group.borrow_mut();
+            g.add(&migration_row(
+                &format!("ChurrOS {to} está listo"),
+                "Reinicia para terminar la actualización. Si algo falla al arrancar, el equipo vuelve solo al sistema actual.",
+                None,
+            ));
+            g.add(&reboot_row());
+            let log = Rc::clone(&log_view);
+            g.add(&migration_row(
+                &format!("Cancelar la actualización a ChurrOS {to}"),
+                "Borra el sistema nuevo preparado; el actual no se ha tocado",
+                Some(Box::new(move |button| run_migration_step(button, &log, None, true))),
+            ));
+            g.widget().set_visible(true);
+            glib::ControlFlow::Break
+        }
+        Ok(Ok(Migration::NotAvailable)) | Ok(Err(_)) => glib::ControlFlow::Break,
+        Err(TryRecvError::Empty) => glib::ControlFlow::Continue,
+        Err(TryRecvError::Disconnected) => glib::ControlFlow::Break,
+    });
+}
+
+fn confirm_migration(
+    to: &str,
+    button: &gtk::Button,
+    log_view: &Rc<RefCell<Option<gtk::TextView>>>,
+    group: &Rc<RefCell<Group>>,
+) {
+    let dialog = adw::AlertDialog::new(
+        Some(&format!("¿Actualizar a ChurrOS {to}?")),
+        Some(&format!(
+            "ChurrOS {to} cambia la base del sistema de Arch a Debian. Tus archivos, tu usuario, el \
+             Wi-Fi y los ajustes de tus aplicaciones se conservan; los programas instalados con \
+             pacman o yay no pasan (la lista queda en ~/.arch-old). Antes se hace un snapshot de \
+             /home y el sistema actual se queda en el disco: si el nuevo no arranca, el equipo \
+             vuelve solo a él. Se pedirá la contraseña de administrador y, al terminar, tendrás \
+             que reiniciar."
+        )),
+    );
+    dialog.add_responses(&[("cancel", "Ahora no"), ("migrate", "Actualizar")]);
+    dialog.set_response_appearance("migrate", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    let button_c = button.clone();
+    let log = Rc::clone(log_view);
+    let group = Rc::clone(group);
+    dialog.connect_response(None, move |_, response| {
+        if response == "migrate" {
+            run_migration_step(&button_c, &log, Some(Rc::clone(&group)), false);
+        }
+    });
+    dialog.present(Some(button));
+}
+
+/// `migrate` (o `migrate-cancel`) con el registro de la página. Al terminar
+/// bien la migración, añade «Reiniciar ahora».
+fn run_migration_step(
+    button: &gtk::Button,
+    log_view: &Rc<RefCell<Option<gtk::TextView>>>,
+    group: Option<Rc<RefCell<Group>>>,
+    cancel: bool,
+) {
+    // Un segundo clic mientras corre no lanza otra migración.
+    if !button.is_sensitive() {
+        return;
+    }
+    button.set_sensitive(false);
+    set_log(log_view, if cancel { "Cancelando...\n" } else { "Preparando ChurrOS 2.0...\n" });
+    let (tx, rx) = std::sync::mpsc::sync_channel::<(String, Option<bool>)>(256);
+    std::thread::spawn(move || {
+        let send = |line: &str| {
+            let _ = tx.send((line.to_string(), None));
+        };
+        let ok = if cancel {
+            UpdateService::cancel_migration(&send)
+        } else {
+            UpdateService::run_migration(&send)
+        };
+        let _ = tx.send((String::new(), Some(ok)));
+    });
+    let lv = Rc::clone(log_view);
+    let button = button.clone();
+    glib::timeout_add_local(std::time::Duration::from_millis(120), move || loop {
+        match rx.try_recv() {
+            Ok((line, None)) => append_log(&lv, &line),
+            Ok((_, Some(ok))) => {
+                let summary = match (ok, cancel) {
+                    (true, false) => "\n[COMPLETADO] Todo listo. Reinicia el equipo para terminar la actualización.\n",
+                    (true, true) => "\n[COMPLETADO] Actualización cancelada. Vuelve a abrir Ajustes para ofrecerla otra vez.\n",
+                    (false, _) => "\n[ERROR] No se completó y el sistema actual sigue como estaba. Si aparece \
+                                   \"Request dismissed\" o \"Not authorized\", se canceló o no se aceptó la contraseña.\n",
+                };
+                append_log(&lv, summary);
+                if ok && !cancel {
+                    if let Some(group) = &group {
+                        group.borrow_mut().add(&reboot_row());
+                    }
+                } else {
+                    button.set_sensitive(!ok);
+                }
+                return glib::ControlFlow::Break;
+            }
+            Err(TryRecvError::Empty) => return glib::ControlFlow::Continue,
+            Err(TryRecvError::Disconnected) => {
+                button.set_sensitive(true);
+                return glib::ControlFlow::Break;
+            }
+        }
     });
 }
 

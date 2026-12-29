@@ -21,6 +21,10 @@ final (ISO9660 + airootfs.sfs):
   paquetes de la lista están en pkglist, los enlaces de systemd apuntan a
   unidades que existen y /etc/calamares es el del repo.
 
+ISO de ChurrOS 2.0 (Debian, live/filesystem.squashfs): de momento solo que
+nada del sistema sea de un usuario y que sudo, su, passwd y pkexec sean
+setuid de root.
+
 Uso: python3 tests/iso/check_iso.py out/ChurrOS-....iso [--edition niri]
 Necesita xorriso y unsquashfs (squashfs-tools). Los fallos ya conocidos se
 apuntan en tests/known_issues.toml con la categoría iso-<edición>-<arquitectura>.
@@ -236,7 +240,80 @@ def iso_arch(iso: Path) -> str:
     return match.group(1) if match else "x86_64"
 
 
+# ------------------------------------------------------- ChurrOS 2.0 (Debian)
+
+DEBIAN_SQUASHFS = "/live/filesystem.squashfs"
+# Lo que tiene que ser setuid de root para que el sistema pueda pedir
+# privilegios (sudo, su, passwd; pkexec si está).
+DEBIAN_SETUID = ("/usr/bin/sudo", "/usr/bin/su", "/usr/bin/passwd")
+DEBIAN_OPTIONAL_SETUID = ("/usr/bin/pkexec",)
+# Fuera de aquí, nada del sistema puede ser de una persona.
+DEBIAN_USER_DIRS = ("/home", "/root", "/tmp", "/var/tmp")
+
+
+def squashfs_offset(iso: Path, path: str) -> int | None:
+    """Byte donde empieza PATH dentro de la ISO (es contiguo en ISO 9660):
+    unsquashfs lo lee desde ahí sin extraer varios GB a /tmp."""
+    report = xorriso(iso, "-find", path, "-exec", "report_lba", "--")
+    match = re.search(r"File data lba:\s*\d+\s*,\s*(\d+)\s*,", report)
+    return int(match.group(1)) * 2048 if match else None
+
+
+def user_owned(entries: dict[str, dict]) -> list[str]:
+    """Rutas del sistema con UID o GID de persona (1000-59999)."""
+    return sorted(path for path, entry in entries.items()
+                  if path != "/" and (1000 <= entry["uid"] < 60000 or 1000 <= entry["gid"] < 60000)
+                  and not any(path == d or path.startswith(d + "/") for d in DEBIAN_USER_DIRS))
+
+
+def setuid_problems(entries: dict[str, dict]) -> list[tuple[str, str]]:
+    problems = []
+    for path in DEBIAN_SETUID + DEBIAN_OPTIONAL_SETUID:
+        entry = entries.get(path)
+        if entry is None:
+            if path in DEBIAN_SETUID:
+                problems.append((f"setuid-missing:{path}", f"falta {path}"))
+            continue
+        if (entry["uid"], entry["mode"]) != (0, 0o4755):
+            problems.append((f"setuid:{path}", f"{path} es {entry['uid']}:{oct(entry['mode'])}, no 0:0o4755"))
+    return problems
+
+
+def audit_debian(iso: Path, audit_: Audit) -> str:
+    """ISO de ChurrOS 2.0 (Debian, Cubic). Hoy solo dueños y setuid: una ISO
+    rehecha desde un squashfs extraído sin root salió con todo de UID 1000 y
+    sin setuid (el primer usuario, dueño de /usr; sudo sin funcionar)."""
+    offset = squashfs_offset(iso, DEBIAN_SQUASHFS)
+    if offset is None:
+        audit_.check(f"{DEBIAN_SQUASHFS} en la ISO", False)
+        return "debian"
+    out = subprocess.run(["unsquashfs", "-o", str(offset), "-lln", "-d", "", str(iso)], text=True,
+                         capture_output=True, check=True).stdout
+    entries = parse_listing(out)
+    audit_.facts["squashfs_entries"] = len(entries)
+    edition = "debian-niri" if "/usr/bin/niri" in entries else "debian-xfce" if "/usr/bin/xfce4-session" in entries else "debian"
+    audit_.facts["edition"] = edition
+
+    print("\n== Dueños y setuid del sistema (ChurrOS 2.0)")
+    root = entries.get("/")
+    audit_.check("la raíz es de root", root is not None and (root["uid"], root["gid"]) == (0, 0),
+                 f"/ es {root['uid']}:{root['gid']}" if root else "sin raíz en el listado")
+    owned = user_owned(entries)
+    # Un hallazgo por directorio de primer nivel: el id no cambia con cada
+    # fichero y el mensaje dice cuántos hay.
+    by_top: dict[str, list[str]] = {}
+    for path in owned:
+        by_top.setdefault("/" + path.split("/")[1], []).append(path)
+    audit_.check("nada del sistema es de un usuario (UID/GID 1000-59999)",
+                 [(f"user-owned:{top}", f"{len(paths)} ficheros en {top} de un usuario (p. ej. {paths[0]})")
+                  for top, paths in sorted(by_top.items())])
+    audit_.check("sudo, su, passwd y pkexec son setuid de root", setuid_problems(entries))
+    return edition
+
+
 def audit(iso: Path, edition_name: str | None, audit_: Audit, workdir: Path) -> str:
+    if DEBIAN_SQUASHFS in iso_files(iso):
+        return audit_debian(iso, audit_)
     arch = iso_arch(iso)
     prof = testlib.profile(arch)
     install_dir = prof["install_dir"]

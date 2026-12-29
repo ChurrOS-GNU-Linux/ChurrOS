@@ -225,5 +225,7 @@ binds {
 spawn-at-startup "mako"
 spawn-at-startup "swaybg" "-m" "fill" "-i" "/usr/share/churros/wallpapers/default.png"
 spawn-at-startup "nm-applet" "--indicator"
+// Avisa en la bandeja de waybar cuando hay actualizaciones (no instala nada solo).
+spawn-at-startup "package-update-indicator"
 spawn-sh-at-startup "for a in /usr/libexec/polkit-mate-authentication-agent-1 /usr/lib/x86_64-linux-gnu/polkit-mate/polkit-mate-authentication-agent-1; do [ -x \"$a\" ] && exec \"$a\"; done"
 spawn-sh-at-startup "swayidle -w timeout 600 'swaylock -f' timeout 900 'niri msg action power-off-monitors' before-sleep 'swaylock -f'"

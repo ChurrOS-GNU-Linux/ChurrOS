@@ -1,0 +1,64 @@
+# Actualizaciones de ChurrOS 2.0 (Debian): docs/actualizaciones-debian.md.
+
+[[mutation]]
+name = "debian-actualizaciones: el snapshot corre dentro del chroot de Cubic"
+file = "debian/updates/rootfs/usr/local/sbin/churros-apt-snapshot"
+find = "    in_chroot && exit 0\n"
+replace = ""
+caught_by = "tests.static.test_debian_updates"
+expect = "[debian-snapshot]"
+why = "Al construir la ISO en un host con btrfs, haría snapshots de la raíz del equipo que construye."
+
+[[mutation]]
+name = "debian-actualizaciones: sin snapshot se instala igual"
+file = "debian/updates/rootfs/usr/local/sbin/churros-apt-snapshot"
+find = "        || { echo \"churros-apt-snapshot: no se pudo crear el snapshot (¿disco lleno?); no se instala nada\" >&2; exit 1; }"
+replace = "        || true"
+caught_by = "tests.static.test_debian_updates"
+expect = "[debian-snapshot]"
+why = "Una actualización que rompe el sistema no tendría a dónde volver."
+
+[[mutation]]
+name = "debian-actualizaciones: la limpieza borra snapshots ajenos"
+file = "debian/updates/rootfs/usr/local/sbin/churros-apt-snapshot"
+find = "    done < <(find \"$TOP/$SNAPSHOTS\" -mindepth 1 -maxdepth 1 -name \"${PREFIX}*\" -printf '%f\\n' \\"
+replace = "    done < <(find \"$TOP/$SNAPSHOTS\" -mindepth 1 -maxdepth 1 -printf '%f\\n' \\"
+caught_by = "tests.static.test_debian_updates"
+expect = "[debian-snapshot]"
+why = "En un equipo migrado borraría los snapshots de ChurrOS 1.x."
+
+[[mutation]]
+name = "debian-actualizaciones: apt no llama al snapshot"
+file = "debian/updates/rootfs/etc/apt/apt.conf.d/80churros-snapshot"
+find = "DPkg::Pre-Invoke { \"/usr/local/sbin/churros-apt-snapshot\"; };"
+replace = "// sin hook"
+caught_by = "tests.static.test_debian_updates"
+expect = "[debian-actualizaciones]"
+why = "Las actualizaciones irían sin punto de vuelta."
+
+[[mutation]]
+name = "debian-actualizaciones: niri sin aviso de actualizaciones"
+file = "debian/niri/rootfs/etc/skel/.config/niri/config.kdl"
+find = "spawn-at-startup \"package-update-indicator\"\n"
+replace = ""
+caught_by = "tests.static.test_debian_updates"
+expect = "[debian-actualizaciones]"
+why = "El usuario de niri no se enteraría nunca de que hay actualizaciones."
+
+[[mutation]]
+name = "debian-actualizaciones: XFCE sin la ventana de actualizaciones"
+file = "debian/xfce/packages.txt"
+find = "gnome-package-updater\n"
+replace = ""
+caught_by = "tests.static.test_debian_updates"
+expect = "[debian-actualizaciones]"
+why = "El icono de la bandeja no abriría nada: gpk-update-viewer no estaría instalado."
+
+[[mutation]]
+name = "debian-niri: falta libseat1"
+file = "debian/niri/packages.txt"
+find = "libseat1\n"
+replace = ""
+caught_by = "tests.static.test_debian_niri_desktop"
+expect = "[debian-libseat]"
+why = "Con el binario de niri que enlaza libseat, install-in-chroot.sh muere en `niri validate` (visto en el chroot de prueba)."

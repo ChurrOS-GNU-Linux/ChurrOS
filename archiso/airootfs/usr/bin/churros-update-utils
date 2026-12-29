@@ -6,8 +6,9 @@
 #
 # Uso:
 #   churros-update-utils
+#   churros-update-utils migrate-check|migrate|migrate-cancel  (migración a 2.0)
 #
-# No acepta argumentos: el origen está fijado en este script. Anteriormente
+# No acepta más argumentos: el origen está fijado en este script. Anteriormente
 # la GUI pasaba la URL leída de ~/.config/churros/settings.json
 # (updates.churros_url), un fichero escribible por el usuario, de modo que
 # cualquiera podía hacer que root descargara y extrajera sobre / un tarball
@@ -699,7 +700,732 @@ check_boot_images() {
     echo "Arranque rehecho."
 }
 
+# ------------------------------------------- migración a ChurrOS 2.0 (Debian)
+#
+# docs/migracion-arch-debian.md. Se ofrece en Ajustes como una actualización
+# más y solo la instala el usuario (pkexec, contraseña). Nunca convierte /
+# en caliente: construye la raíz Debian en un subvolumen btrfs nuevo
+# (@debian), conserva @home tal cual y deja que GRUB arranque Debian UNA vez
+# (variable en un fichero de la ESP, porque GRUB no escribe en btrfs). Si
+# Debian no llega a confirmar, el siguiente arranque vuelve solo a Arch. El @
+# de Arch no se toca: sigue arrancando desde el menú.
+#
+#   churros-update-utils migrate-check   sin root: ¿se ofrece? ¿qué la bloquea?
+#   churros-update-utils migrate         root: descarga, construye y prepara
+#   churros-update-utils migrate-cancel  root: deshace todo lo de `migrate`
+
+MIGRATION_MANIFEST=migration.json
+MIGRATION_COMMENT="ChurrOS migration manifest"
+MIGRATION_DIR=/var/lib/churros/migration
+MIGRATION_TOP=/run/churros-migration/top
+MIGRATION_SUBVOL=@debian
+# Raíz del sistema Arch del que se copian usuarios, red y ajustes.
+ARCH_ROOT=/
+ESP_DIR=/boot/efi
+GRUB_DIR=/boot/grub
+# En la raíz de la ESP: GRUB sí puede escribir en FAT (save_env).
+MIGRATION_ENV=churros-migracion.env
+EFI_FIRMWARE_DIR=/sys/firmware/efi
+POWER_DIR=/sys/class/power_supply
+MIGRATION_MIN_BATTERY=50
+MIGRATION_BUILDING=""
+
+migration_state() {
+    cat "$MIGRATION_DIR/estado" 2>/dev/null || true
+}
+
+# state_dir DIR — directorio de estado de la migración, legible por todos:
+# Ajustes (como el usuario) lee "estado" para saber si falta reiniciar, y el
+# primer arranque de Debian copia la lista de paquetes como cada usuario.
+# Nada de lo que contiene es secreto; solo root escribe.
+state_dir() {
+    mkdir -p -- "$1"
+    chmod 0755 -- "$1"
+}
+
+set_migration_state() {
+    state_dir "$MIGRATION_DIR"
+    printf '%s\n' "$1" > "$MIGRATION_DIR/estado.tmp"
+    mv -f -- "$MIGRATION_DIR/estado.tmp" "$MIGRATION_DIR/estado"
+}
+
+# verify_migration_manifest FICHERO — firma de la clave de releases y, además,
+# el comentario de confianza: updates.json va firmado con la misma clave y no
+# debe poder pasar por un manifiesto de migración.
+verify_migration_manifest() {
+    local manifest="$1" out
+    [ -r "$PUBKEY" ] || die "falta la clave pública de releases para verificar la migración: $PUBKEY"
+    ensure_minisign
+    download "$manifest.minisig" "${BASE}${MIGRATION_MANIFEST}.minisig" \
+        || die "no se pudo obtener la firma de $MIGRATION_MANIFEST"
+    out="$(minisign -V -p "$PUBKEY" -m "$manifest" -x "$manifest.minisig" 2>&1)" \
+        || die "firma minisign inválida: no se acepta $MIGRATION_MANIFEST"
+    case "$out" in
+        *"Trusted comment: $MIGRATION_COMMENT"*) ;;
+        *) die "$MIGRATION_MANIFEST está firmado, pero no como manifiesto de migración" ;;
+    esac
+}
+
+# fetch_migration_manifest DESTINO — 0: descargado y verificado; 4: el
+# servidor no publica migración (404). Cualquier otro fallo aborta.
+# http_code DESTINO URL — como download, pero imprime el código HTTP en vez
+# de fallar con un 404.
+http_code() {
+    curl -sSL --proto '=https' --tlsv1.2 --connect-timeout 10 -o "$1" -w '%{http_code}' "$2"
+}
+
+fetch_migration_manifest() {
+    local code
+    code="$(http_code "$1" "${BASE}${MIGRATION_MANIFEST}")" || die "no se pudo obtener $MIGRATION_MANIFEST"
+    case "$code" in
+        200) ;;
+        404) return 4 ;;
+        *) die "no se pudo obtener $MIGRATION_MANIFEST (HTTP $code)" ;;
+    esac
+    verify_migration_manifest "$1"
+}
+
+# parse_migration_manifest MANIFIESTO EDICIÓN INSTALADA — imprime
+# "destino|fichero|sha256|bytes|mb_libres". Sale con 3 si no hay migración
+# para esta edición o versión (sin caer a niri, a diferencia de
+# parse_manifest: un XFCE no puede recibir un sistema niri) y con 1 si el
+# manifiesto está mal formado.
+parse_migration_manifest() {
+    CHURROS_EDITION="$2" CHURROS_INSTALLED="$3" CHURROS_ARCH="${4:-$UPDATE_ARCH}" python3 -c '
+import json, os, re, sys
+
+def bad(msg):
+    print(msg, file=sys.stderr)
+    sys.exit(1)
+
+def not_offered(msg):
+    print(msg, file=sys.stderr)
+    sys.exit(3)
+
+def key(v):
+    return [int(x) for x in v.split(".")]
+
+VERSION = r"[0-9]+(\.[0-9]+)*"
+try:
+    data = json.load(sys.stdin)
+except ValueError:
+    bad("manifiesto de migración ilegible")
+if not isinstance(data, dict) or data.get("schema") != 1:
+    bad("esquema desconocido en el manifiesto de migración")
+arch = data.get("arch")
+if arch != os.environ["CHURROS_ARCH"]:
+    bad(f"arquitectura inválida en el manifiesto: {arch!r}")
+to = data.get("to")
+src = data.get("from")
+if not isinstance(to, str) or not re.fullmatch(VERSION, to):
+    bad("versión de destino inválida")
+if not isinstance(src, dict) or not all(isinstance(src.get(k), str) and re.fullmatch(VERSION, src[k]) for k in ("min", "max")):
+    bad("rango de versiones de origen inválido")
+free = data.get("min_free_mb")
+if not isinstance(free, int) or isinstance(free, bool) or free < 1:
+    bad("min_free_mb inválido")
+editions = data.get("editions")
+if not isinstance(editions, dict):
+    bad("faltan las ediciones")
+
+installed = os.environ["CHURROS_INSTALLED"]
+if not re.fullmatch(VERSION, installed):
+    not_offered(f"versión instalada desconocida: {installed!r}")
+if not key(src["min"]) <= key(installed) <= key(src["max"]):
+    not_offered(f"no hay migración desde la v{installed}")
+entry = editions.get(os.environ["CHURROS_EDITION"])
+if entry is None:
+    not_offered("no hay migración para esta edición")
+if not isinstance(entry, dict):
+    bad("entrada de edición inválida")
+file, sha, size = entry.get("file"), entry.get("sha256"), entry.get("size")
+if not isinstance(file, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*\.tar\.zst", file):
+    bad("nombre de fichero inválido en el manifiesto")
+if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{64}", sha):
+    bad("sha256 inválido en el manifiesto")
+if not isinstance(size, int) or isinstance(size, bool) or size < 1:
+    bad("tamaño inválido en el manifiesto")
+print(f"{to}|{file}|{sha}|{size}|{free}")
+' < "$1"
+}
+
+# on_battery_low — ¿solo batería y por debajo del mínimo?
+on_battery_low() {
+    local supply type online capacity low=1 battery=0
+    for supply in "$POWER_DIR"/*; do
+        [ -r "$supply/type" ] || continue
+        type="$(cat "$supply/type" 2>/dev/null || true)"
+        case "$type" in
+            Mains|USB)
+                online="$(cat "$supply/online" 2>/dev/null || echo 0)"
+                [ "$online" = 1 ] && return 1
+                ;;
+            Battery)
+                battery=1
+                capacity="$(cat "$supply/capacity" 2>/dev/null || echo 0)"
+                [ "${capacity:-0}" -ge "$MIGRATION_MIN_BATTERY" ] && low=0
+                ;;
+        esac
+    done
+    [ "$battery" = 1 ] && [ "$low" = 1 ]
+}
+
+# migration_blockers MB_LIBRES — imprime una línea por cada cosa que impide
+# migrar en el sitio. Sin salida: se puede migrar.
+migration_blockers() {
+    local need_mb="$1" root_uuid home_uuid source free
+    if [ -e "$LIVE_MARKER" ]; then
+        echo "Estás en la sesión en vivo: instala ChurrOS antes de migrar."
+        return 0
+    fi
+    [ "$UPDATE_ARCH" = x86_64 ] || echo "La migración solo existe para x86_64."
+    if [ "$(findmnt -no FSTYPE / 2>/dev/null)" != btrfs ]; then
+        echo "El sistema no está en btrfs: la migración necesita conservar /home en su subvolumen."
+        return 0
+    fi
+    [ "$(findmnt -no FSROOT / 2>/dev/null)" = /@ ] \
+        || echo "La raíz no está en el subvolumen @ (particionado manual)."
+    [ "$(findmnt -no FSROOT /home 2>/dev/null)" = /@home ] \
+        || echo "/home no está en el subvolumen @home (particionado manual)."
+    root_uuid="$(findmnt -no UUID / 2>/dev/null || true)"
+    home_uuid="$(findmnt -no UUID /home 2>/dev/null || true)"
+    if [ -z "$root_uuid" ] || [ "$root_uuid" != "$home_uuid" ]; then
+        echo "/ y /home no están en el mismo sistema de archivos."
+    fi
+    source="$(findmnt -no SOURCE / 2>/dev/null || true)"
+    case "$source" in
+        /dev/mapper/*|/dev/dm-*) echo "El disco está cifrado: la migración en el sitio no lo admite todavía." ;;
+    esac
+    [ -d "$EFI_FIRMWARE_DIR" ] || echo "El equipo arranca en modo BIOS: la migración necesita UEFI."
+    [ "$(findmnt -no FSTYPE "$ESP_DIR" 2>/dev/null)" = vfat ] \
+        || echo "No hay partición EFI montada en $ESP_DIR."
+    free="$(df -Pm / | awk 'NR==2 {print $4}')"
+    if [ "${free:-0}" -lt "$need_mb" ]; then
+        echo "Hacen falta $need_mb MB libres en el disco (hay ${free:-0} MB)."
+    fi
+    if on_battery_low; then
+        echo "Conecta el cargador (o carga la batería por encima del ${MIGRATION_MIN_BATTERY} %)."
+    fi
+    return 0
+}
+
+# installed_version — versión de ChurrOS instalada (vacía si no se sabe).
+installed_version() {
+    tr -d '[:space:]' < "$VERSION_FILE" 2>/dev/null || true
+}
+
+# cmd_migrate_check — para Ajustes. Primera línea:
+#   DISPONIBLE <versión> <bytes>  (+ líneas BLOQUEO <motivo>; sale 3 si hay)
+#   PREPARADA <versión>           ya construida: falta reiniciar
+#   NO_DISPONIBLE <motivo>        sale 2
+# Cualquier error sale 1 con el motivo en stderr.
+cmd_migrate_check() {
+    local edition parsed to file sha size need blockers state
+    trap cleanup EXIT
+    state="$(migration_state)"
+    case "$state" in
+        preparada)
+            printf 'PREPARADA %s\n' "$(cat "$MIGRATION_DIR/destino" 2>/dev/null || echo '?')"
+            return 0
+            ;;
+        completada)
+            # Lo escribe el primer arranque de Debian: este es el Arch anterior,
+            # arrancado desde su entrada de vuelta atrás.
+            echo "NO_DISPONIBLE la migración ya se completó; este es el sistema anterior"
+            return 2
+            ;;
+    esac
+    edition="$(detect_edition)"
+    TMP_MANIFEST="$(mktemp)"
+    if ! fetch_migration_manifest "$TMP_MANIFEST" >/dev/null; then
+        echo "NO_DISPONIBLE el servidor no publica ninguna migración"
+        return 2
+    fi
+    local rc=0
+    parsed="$(parse_migration_manifest "$TMP_MANIFEST" "$edition" "$(installed_version)" 2>"$TMP_MANIFEST.err")" || rc=$?
+    if [ "$rc" = 3 ]; then
+        printf 'NO_DISPONIBLE %s\n' "$(cat "$TMP_MANIFEST.err")"
+        rm -f -- "$TMP_MANIFEST.err"
+        return 2
+    elif [ "$rc" != 0 ]; then
+        cat "$TMP_MANIFEST.err" >&2
+        rm -f -- "$TMP_MANIFEST.err"
+        die "manifiesto de migración mal formado"
+    fi
+    rm -f -- "$TMP_MANIFEST.err"
+    IFS='|' read -r to file sha size need <<< "$parsed"
+    printf 'DISPONIBLE %s %s\n' "$to" "$size"
+    blockers="$(migration_blockers "$need")"
+    if [ -n "$blockers" ]; then
+        printf '%s\n' "$blockers" | sed 's/^/BLOQUEO /'
+        return 3
+    fi
+    return 0
+}
+
+# btrfs_device — dispositivo que contiene / (sin el [/@] de findmnt).
+btrfs_device() {
+    local source
+    source="$(findmnt -no SOURCE /)"
+    printf '%s\n' "${source%%\[*}"
+}
+
+mount_top() {
+    mkdir -p -- "$MIGRATION_TOP"
+    if ! mountpoint -q "$MIGRATION_TOP"; then
+        mount -o subvolid=5 "$(btrfs_device)" "$MIGRATION_TOP" \
+            || die "no se pudo montar la raíz de btrfs"
+    fi
+}
+
+umount_top() {
+    if mountpoint -q "$MIGRATION_TOP" 2>/dev/null; then
+        umount "$MIGRATION_TOP" || true
+    fi
+}
+
+# merge_identity ORIGEN DESTINO — usuarios humanos (UID 1000-59999) de Arch
+# en la raíz Debian, con el mismo UID, GID, hash de contraseña y home, para
+# que los ficheros de @home sigan siendo suyos. wheel pasa a sudo y network
+# a netdev; un grupo que Debian no tiene se omite. Un conflicto de nombre o
+# de identificador aborta sin escribir nada. Imprime "usuario:uid:gid:home".
+merge_identity() {
+    CHURROS_SRC="$1" CHURROS_DST="$2" python3 - <<'PY'
+import os
+import sys
+
+src = os.environ["CHURROS_SRC"]
+dst = os.environ["CHURROS_DST"]
+RENAME = {"wheel": "sudo", "network": "netdev"}
+
+
+def read(root, name, required=True):
+    path = os.path.join(root, "etc", name)
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return [line.rstrip("\n").split(":") for line in fh if line.strip()]
+    except FileNotFoundError:
+        if required:
+            sys.exit(f"falta {path}")
+        return None
+
+
+def write(root, name, rows):
+    path = os.path.join(root, "etc", name)
+    st = os.stat(path)
+    tmp = path + ".churros-migracion"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        fh.writelines(":".join(row) + "\n" for row in rows)
+    os.chmod(tmp, st.st_mode & 0o7777)
+    os.chown(tmp, st.st_uid, st.st_gid)
+    os.replace(tmp, path)
+
+
+passwd_s, shadow_s, group_s = read(src, "passwd"), read(src, "shadow"), read(src, "group")
+passwd_d, shadow_d, group_d = read(dst, "passwd"), read(dst, "shadow"), read(dst, "group")
+gshadow_d = read(dst, "gshadow", required=False)
+
+humans = [p for p in passwd_s if len(p) >= 7 and p[2].isdigit() and 1000 <= int(p[2]) < 60000]
+if not humans:
+    sys.exit("no hay usuarios que migrar")
+
+names_d = {p[0] for p in passwd_d}
+uids_d = {p[2] for p in passwd_d}
+groups_d = {g[0]: g for g in group_d}
+gids_d = {g[2]: g[0] for g in group_d}
+group_by_gid_s = {g[2]: g for g in group_s}
+shadow_by_name = {s[0]: s for s in shadow_s}
+
+new_groups = []
+for user in humans:
+    name, uid, gid = user[0], user[2], user[3]
+    if name in names_d or uid in uids_d:
+        sys.exit(f"el usuario {name} (UID {uid}) ya existe en el sistema nuevo")
+    primary = group_by_gid_s.get(gid)
+    gname = primary[0] if primary else name
+    if gid.isdigit() and int(gid) < 1000:
+        # Grupo de sistema (users es 984 en Arch y 100 en Debian): se usa el
+        # GID de Debian con el mismo nombre, o users si Debian no lo tiene.
+        target = groups_d.get(gname) or groups_d.get("users")
+        if target is None:
+            sys.exit(f"el grupo principal {gname} de {name} no existe en el sistema nuevo")
+        user[3] = target[2]
+        continue
+    if gname in groups_d:
+        if groups_d[gname][2] != gid:
+            sys.exit(f"el grupo {gname} tiene otro GID en el sistema nuevo")
+    elif gid in gids_d:
+        sys.exit(f"el GID {gid} de {name} ya es del grupo {gids_d[gid]} en el sistema nuevo")
+    elif all(g[0] != gname for g in new_groups):
+        new_groups.append([gname, "x", gid, ""])
+
+for user in humans:
+    shell = user[6]
+    if not os.path.exists(os.path.join(dst, shell.lstrip("/"))):
+        shell = "/bin/bash"
+    passwd_d.append(user[:6] + [shell])
+    shadow_d.append(shadow_by_name.get(user[0], [user[0], "!", "", "", "", "", "", "", ""]))
+group_d.extend(new_groups)
+if gshadow_d is not None:
+    gshadow_d.extend([[g[0], "!", "", ""] for g in new_groups])
+
+names = {u[0] for u in humans}
+for g in group_s:
+    if len(g) < 4:
+        continue
+    members = [m for m in g[3].split(",") if m in names]
+    target = groups_d.get(RENAME.get(g[0], g[0]))
+    if not members or target is None:
+        continue
+    current = [m for m in target[3].split(",") if m]
+    for m in members:
+        if m not in current:
+            current.append(m)
+    target[3] = ",".join(current)
+    if gshadow_d is not None:
+        for row in gshadow_d:
+            if row[0] == target[0] and len(row) >= 4:
+                have = [m for m in row[3].split(",") if m]
+                row[3] = ",".join(have + [m for m in members if m not in have])
+
+write(dst, "passwd", passwd_d)
+write(dst, "shadow", shadow_d)
+write(dst, "group", group_d)
+if gshadow_d is not None:
+    write(dst, "gshadow", gshadow_d)
+for u in humans:
+    print(f"{u[0]}:{u[2]}:{u[3]}:{u[5]}")
+PY
+}
+
+# write_fstab DESTINO UUID — / en @debian y /home en @home; de la fstab de
+# Arch solo pasan la ESP, el subvolumen de swap y las líneas de swap. Otros
+# subvolúmenes (/var/cache, /var/log...) son de Arch y se quedan en Arch.
+write_fstab() {
+    local target="$1" uuid="$2" line mp type
+    {
+        echo "# ChurrOS 2.0: generada por la migración desde Arch (churros-update-utils)."
+        printf 'UUID=%s / btrfs subvol=/%s,noatime,compress=zstd:1 0 0\n' "$uuid" "$MIGRATION_SUBVOL"
+        printf 'UUID=%s /home btrfs subvol=/@home,noatime,compress=zstd:1 0 0\n' "$uuid"
+        while IFS= read -r line; do
+            case "$line" in
+                ''|'#'*) continue ;;
+            esac
+            read -r _ mp type _ <<< "$line"
+            if [ "$mp" = "$ESP_DIR" ] || [ "$mp" = /swap ] || [ "$type" = swap ]; then
+                printf '%s\n' "$line"
+            fi
+        done < "${ARCH_ROOT%/}/etc/fstab"
+    } > "$target/etc/fstab"
+}
+
+# xkb_value FICHERO OPCIÓN — valor de Option "XkbLayout" "es" en xorg.conf.d.
+xkb_value() {
+    sed -n "s/^[[:space:]]*Option[[:space:]]*\"$2\"[[:space:]]*\"\([^\"]*\)\".*/\1/p" "$1" 2>/dev/null | head -n1
+}
+
+# copy_system_settings DESTINO — lo que hace que el equipo siga siendo el
+# mismo: nombre, machine-id, hora, idioma, teclado, Wi-Fi, Bluetooth, SSH.
+copy_system_settings() {
+    local target="$1" src="${ARCH_ROOT%/}" zone lang kbd conf host
+    host="$(cat "$src/etc/hostname" 2>/dev/null || echo churros)"
+    printf '%s\n' "$host" > "$target/etc/hostname"
+    printf '127.0.0.1\tlocalhost\n127.0.1.1\t%s\n::1\tlocalhost ip6-localhost ip6-loopback\n' "$host" > "$target/etc/hosts"
+    if [ -s "$src/etc/machine-id" ]; then
+        cat "$src/etc/machine-id" > "$target/etc/machine-id"
+    fi
+    zone="$(readlink "$src/etc/localtime" 2>/dev/null || true)"
+    zone="${zone#*zoneinfo/}"
+    if [ -n "$zone" ] && [ -e "$target/usr/share/zoneinfo/$zone" ]; then
+        ln -sfn "/usr/share/zoneinfo/$zone" "$target/etc/localtime"
+        printf '%s\n' "$zone" > "$target/etc/timezone"
+    fi
+    lang="$(sed -n 's/^LANG=//p' "$src/etc/locale.conf" 2>/dev/null | tr -d '"' | head -n1)"
+    if [ -n "$lang" ]; then
+        printf 'LANG=%s\n' "$lang" > "$target/etc/default/locale"
+        # locale-gen lo genera en el primer arranque (churros-migration-firstboot).
+        if [ -f "$target/etc/locale.gen" ] && ! grep -q "^${lang} " "$target/etc/locale.gen"; then
+            printf '%s %s\n' "$lang" "${lang##*.}" >> "$target/etc/locale.gen"
+        fi
+    fi
+    conf="$src/etc/X11/xorg.conf.d/00-keyboard.conf"
+    kbd="$(xkb_value "$conf" XkbLayout)"
+    if [ -n "$kbd" ]; then
+        {
+            printf 'XKBMODEL="%s"\n' "$(xkb_value "$conf" XkbModel || true)"
+            printf 'XKBLAYOUT="%s"\n' "$kbd"
+            printf 'XKBVARIANT="%s"\n' "$(xkb_value "$conf" XkbVariant || true)"
+            printf 'XKBOPTIONS="%s"\n' "$(xkb_value "$conf" XkbOptions || true)"
+            printf 'BACKSPACE="guess"\n'
+        } > "$target/etc/default/keyboard"
+    fi
+    if [ -d "$src/etc/NetworkManager/system-connections" ]; then
+        mkdir -p -- "$target/etc/NetworkManager/system-connections"
+        cp -a -- "$src/etc/NetworkManager/system-connections/." "$target/etc/NetworkManager/system-connections/"
+        chmod 0700 -- "$target/etc/NetworkManager/system-connections"
+    fi
+    if [ -d "$src/var/lib/bluetooth" ]; then
+        mkdir -p -- "$target/var/lib/bluetooth"
+        cp -a -- "$src/var/lib/bluetooth/." "$target/var/lib/bluetooth/"
+    fi
+    if [ -d "$target/etc/ssh" ]; then
+        cp -a -- "$src"/etc/ssh/ssh_host_* "$target/etc/ssh/" 2>/dev/null || true
+    fi
+}
+
+# newest_debian_kernel DESTINO — "vmlinuz-X initrd.img-X" del kernel más nuevo.
+newest_debian_kernel() {
+    local kver
+    kver="$(find "$1/boot" -maxdepth 1 -name 'vmlinuz-*' -printf '%f\n' | sed 's/^vmlinuz-//' | sort -V | tail -n1)"
+    [ -n "$kver" ] || return 1
+    [ -f "$1/boot/initrd.img-$kver" ] || return 1
+    printf 'vmlinuz-%s initrd.img-%s\n' "$kver" "$kver"
+}
+
+# arch_grub_entry UUID — script de grub.d (Debian) que vuelve a arrancar Arch.
+arch_grub_entry() {
+    local uuid="$1" boot="${ARCH_ROOT%/}/boot" kernel name initrds="" img
+    kernel="$(find "$boot" -maxdepth 1 -name 'vmlinuz-*' -printf '%f\n' | sort | head -n1)"
+    [ -n "$kernel" ] || return 1
+    name="${kernel#vmlinuz-}"
+    for img in "$boot"/intel-ucode.img "$boot"/amd-ucode.img "$boot/initramfs-$name.img"; do
+        [ -f "$img" ] && initrds="$initrds /@/boot/${img##*/}"
+    done
+    cat <<EOF
+#!/bin/sh
+# ChurrOS: entrada para volver al sistema Arch anterior a la migración.
+# Se borra al eliminar el sistema anterior desde Ajustes.
+exec tail -n +5 "\$0"
+menuentry 'ChurrOS 1.x (Arch, sistema anterior)' --id churros-arch {
+	insmod btrfs
+	search --no-floppy --fs-uuid --set=root $uuid
+	linux /@/boot/$kernel root=UUID=$uuid rw rootflags=subvol=@ quiet
+	initrd$initrds
+}
+EOF
+}
+
+# grub_custom_block UUID_BTRFS UUID_ESP KERNEL INITRD — entrada de GRUB (Arch)
+# que arranca Debian una sola vez. churros_try=1 en la ESP la hace la
+# predeterminada; GRUB la pone a 0 antes de arrancar, así que si Debian no
+# llega a confirmar, el siguiente arranque vuelve a Arch.
+grub_custom_block() {
+    cat <<EOF
+### BEGIN churros-migracion
+insmod fat
+if search --no-floppy --fs-uuid --set=churros_esp $2; then
+	if load_env -f (\$churros_esp)/$MIGRATION_ENV churros_try; then
+		if [ "\${churros_try}" = "1" ]; then
+			set churros_try=0
+			save_env -f (\$churros_esp)/$MIGRATION_ENV churros_try
+			set default="churros-debian"
+		fi
+	fi
+fi
+menuentry 'ChurrOS 2.0 (Debian)' --id churros-debian {
+	insmod btrfs
+	search --no-floppy --fs-uuid --set=root $1
+	linux /$MIGRATION_SUBVOL/boot/$3 root=UUID=$1 rootflags=subvol=$MIGRATION_SUBVOL rw quiet
+	initrd /$MIGRATION_SUBVOL/boot/$4
+}
+### END churros-migracion
+EOF
+}
+
+# strip_custom_block FICHERO — quita el bloque de la migración (y el fichero
+# si se queda vacío). Lo que hubiera escrito el usuario se conserva.
+strip_custom_block() {
+    local cfg="$1"
+    [ -f "$cfg" ] || return 0
+    sed -i '/^### BEGIN churros-migracion$/,/^### END churros-migracion$/d' "$cfg"
+    if ! grep -q '[^[:space:]]' "$cfg"; then
+        rm -f -- "$cfg"
+    fi
+}
+
+install_grub_oneshot() {
+    local uuid="$1" esp_uuid="$2" kernel="$3" initrd="$4" cfg="$GRUB_DIR/custom.cfg"
+    strip_custom_block "$cfg"
+    grub_custom_block "$uuid" "$esp_uuid" "$kernel" "$initrd" >> "$cfg"
+    rm -f -- "$ESP_DIR/$MIGRATION_ENV"
+    grub-editenv "$ESP_DIR/$MIGRATION_ENV" create
+    grub-editenv "$ESP_DIR/$MIGRATION_ENV" set churros_try=1
+}
+
+# build_debian_root TARBALL UUID — @debian con el rootfs y la identidad del
+# equipo. Imprime "kernel initrd".
+build_debian_root() {
+    local tarball="$1" uuid="$2" target="$MIGRATION_TOP/$MIGRATION_SUBVOL" users kernel
+    if [ -e "$target" ]; then
+        btrfs subvolume delete "$target" >/dev/null || die "no se pudo borrar un $MIGRATION_SUBVOL anterior"
+    fi
+    btrfs subvolume create "$target" >/dev/null || die "no se pudo crear el subvolumen $MIGRATION_SUBVOL"
+    # GRUB no lee kernels comprimidos con zstd en btrfs: /boot sin COW ni
+    # compresión antes de extraer, como shellprocess@boot-nocow en Calamares.
+    mkdir -p -- "$target/boot"
+    chattr +C +m "$target/boot" 2>/dev/null || chattr +C "$target/boot" \
+        || die "no se pudo marcar $target/boot sin compresión"
+    echo "Extrayendo el sistema nuevo (varios minutos)..." >&2
+    tar --zstd -xpf "$tarball" -C "$target" --numeric-owner --xattrs --xattrs-include='*' --acls \
+        || die "no se pudo extraer el sistema nuevo"
+    # El "./" del tar pone dueño y modo a la raíz del subvolumen: tiene que
+    # ser root y 0755 pase lo que pase en el paquete.
+    chown 0:0 "$target"
+    chmod 0755 "$target"
+    [ -x "$target/usr/lib/churros/churros-migration-firstboot" ] \
+        || die "el sistema descargado no trae el paso de primer arranque"
+    if [ -x "$GRUB_READABLE" ]; then
+        CHURROS_ROOT="$target" "$GRUB_READABLE" >&2 || die "no se pudo preparar /boot para GRUB"
+    fi
+    kernel="$(newest_debian_kernel "$target")" || die "el sistema descargado no trae kernel e initrd"
+
+    echo "Copiando usuarios, red y ajustes del equipo..." >&2
+    users="$(merge_identity "$ARCH_ROOT" "$target")" || die "no se pudieron copiar los usuarios"
+    copy_system_settings "$target"
+    write_fstab "$target" "$uuid"
+    arch_grub_entry "$uuid" > "$target/etc/grub.d/41_churros_arch" \
+        || die "no se encontró el kernel de Arch para la entrada de vuelta atrás"
+    chmod 0755 -- "$target/etc/grub.d/41_churros_arch"
+    state_dir "$target/var/lib/churros/migration"
+    if command -v "$PACMAN" >/dev/null 2>&1; then
+        "$PACMAN" -Qqe > "$target/var/lib/churros/migration/paquetes-arch.txt" 2>/dev/null || true
+    fi
+    {
+        printf 'ESP_DIR=%s\n' "$ESP_DIR"
+        printf 'ENV_FILE=%s\n' "$MIGRATION_ENV"
+        printf 'ARCH_VERSION=%s\n' "$(installed_version)"
+        printf '%s\n' "$users" | sed 's/^/USER=/'
+    } > "$target/var/lib/churros/migration/pending"
+    printf '%s\n' "$kernel"
+}
+
+# undo_migration — borra todo lo que crea `migrate`: @debian, la entrada de
+# GRUB, el fichero de la ESP, el snapshot de @home y lo descargado.
+undo_migration() {
+    local snap
+    strip_custom_block "$GRUB_DIR/custom.cfg"
+    rm -f -- "$ESP_DIR/$MIGRATION_ENV"
+    mount_top
+    if [ -e "$MIGRATION_TOP/$MIGRATION_SUBVOL" ]; then
+        btrfs subvolume delete "$MIGRATION_TOP/$MIGRATION_SUBVOL" >/dev/null \
+            || die "no se pudo borrar $MIGRATION_SUBVOL"
+    fi
+    snap="$(cat "$MIGRATION_DIR/snapshot-home" 2>/dev/null || true)"
+    if [ -n "$snap" ] && [ -e "$MIGRATION_TOP/$snap" ]; then
+        btrfs subvolume delete "$MIGRATION_TOP/$snap" >/dev/null || true
+    fi
+    umount_top
+    rm -rf -- "$MIGRATION_DIR"
+}
+
+migration_exit() {
+    local rc=$?
+    if [ -n "$MIGRATION_BUILDING" ] && [ "$rc" -ne 0 ]; then
+        echo "La migración no se completó: deshaciendo los cambios (Arch sigue intacto)..." >&2
+        MIGRATION_BUILDING=""
+        # Lo descargado se queda para no bajarlo otra vez; lo demás se borra.
+        local keep
+        keep="$(mktemp -d /var/tmp/churros-migration.XXXXXX)"
+        mv -f -- "$MIGRATION_DIR"/*.tar.zst "$keep/" 2>/dev/null || true
+        (undo_migration) || true
+        state_dir "$MIGRATION_DIR"
+        mv -f -- "$keep"/*.tar.zst "$MIGRATION_DIR/" 2>/dev/null || true
+        rmdir -- "$keep" 2>/dev/null || true
+    fi
+    umount_top
+    cleanup
+    return "$rc"
+}
+
+cmd_migrate() {
+    local edition parsed to file sha size need blockers tarball got uuid esp_uuid kernel initrd snap
+    am_root || die "la migración necesita root (Ajustes la lanza con pkexec)"
+    trap migration_exit EXIT
+    state_dir "$MIGRATION_DIR"
+    exec 9> "$MIGRATION_DIR/.lock"
+    flock -n 9 || die "ya hay una migración en marcha"
+    case "$(migration_state)" in
+        preparada) echo "La migración ya está preparada: reinicia el equipo para terminarla."; return 0 ;;
+        completada) die "la migración ya se completó; este es el sistema anterior" ;;
+    esac
+
+    edition="$(detect_edition)"
+    echo "Comprobando la migración a ChurrOS 2.0 [edición: $edition]..."
+    TMP_MANIFEST="$(mktemp)"
+    fetch_migration_manifest "$TMP_MANIFEST" || die "el servidor no publica ninguna migración"
+    parsed="$(parse_migration_manifest "$TMP_MANIFEST" "$edition" "$(installed_version)")" \
+        || die "no hay migración disponible para este sistema"
+    IFS='|' read -r to file sha size need <<< "$parsed"
+    blockers="$(migration_blockers "$need")"
+    [ -z "$blockers" ] || die "no se puede migrar este equipo: $blockers"
+
+    MIGRATION_BUILDING=1
+    set_migration_state descargando
+    printf '%s\n' "$to" > "$MIGRATION_DIR/destino"
+    tarball="$MIGRATION_DIR/$file"
+    if [ -f "$tarball" ] && [ "$(sha256sum "$tarball" | awk '{print $1}')" = "$sha" ]; then
+        echo "El sistema nuevo ya estaba descargado."
+    else
+        echo "Descargando ChurrOS $to ($((size / 1048576)) MB)..."
+        rm -f -- "$tarball"
+        download "$tarball.part" "${BASE}${file}" || die "descarga fallida"
+        mv -f -- "$tarball.part" "$tarball"
+        echo "Verificando sha256..."
+        got="$(sha256sum "$tarball" | awk '{print $1}')"
+        [ "$got" = "$sha" ] || die "sha256 no coincide ($got != $sha)"
+    fi
+
+    set_migration_state construyendo
+    mount_top
+    uuid="$(findmnt -no UUID /)"
+    esp_uuid="$(findmnt -no UUID "$ESP_DIR")"
+    if [ -z "$uuid" ] || [ -z "$esp_uuid" ]; then
+        die "no se pudo leer el UUID del disco o de la ESP"
+    fi
+    snap="@home-antes-de-churros-$to-$(date +%Y%m%d-%H%M%S)"
+    echo "Creando un snapshot de solo lectura de /home ($snap)..."
+    btrfs subvolume snapshot -r "$MIGRATION_TOP/@home" "$MIGRATION_TOP/$snap" >/dev/null \
+        || die "no se pudo crear el snapshot de /home; no se ha tocado nada"
+    printf '%s\n' "$snap" > "$MIGRATION_DIR/snapshot-home"
+
+    read -r kernel initrd <<< "$(build_debian_root "$tarball" "$uuid")"
+    if [ -z "$kernel" ] || [ -z "$initrd" ]; then
+        die "no se pudo preparar el sistema nuevo"
+    fi
+
+    echo "Preparando el arranque..."
+    install_grub_oneshot "$uuid" "$esp_uuid" "$kernel" "$initrd"
+    # El paquete ya no hace falta: ocupa varios GB.
+    rm -f -- "$tarball"
+    set_migration_state preparada
+    MIGRATION_BUILDING=""
+    sync
+    echo "ChurrOS $to está listo. Reinicia el equipo para terminar la actualización."
+}
+
+cmd_migrate_cancel() {
+    am_root || die "cancelar la migración necesita root"
+    case "$(migration_state)" in
+        '') echo "No hay ninguna migración preparada."; return 0 ;;
+        completada) die "la migración ya se completó: ChurrOS 2.0 es el sistema principal y no se borra desde aquí" ;;
+    esac
+    trap 'umount_top' EXIT
+    echo "Cancelando la migración..."
+    undo_migration
+    echo "Migración cancelada: el sistema sigue como estaba."
+}
+
 # -------------------------------------------------------------------- main
+
+dispatch() {
+    case "$#:${1:-}" in
+        0:) main "$@" ;;
+        1:migrate-check) cmd_migrate_check ;;
+        1:migrate) cmd_migrate ;;
+        1:migrate-cancel) cmd_migrate_cancel ;;
+        *) die "argumentos no válidos (el origen está fijado en $BASE; órdenes: migrate-check, migrate, migrate-cancel)" ;;
+    esac
+}
 
 main() {
     local edition parsed version file sha256 installed got
@@ -770,5 +1496,5 @@ main() {
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
-    main "$@"
+    dispatch "$@"
 fi

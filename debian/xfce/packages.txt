@@ -77,3 +77,10 @@ fonts-jetbrains-mono
 # Máquinas virtuales (portapapeles y redimensionado en QEMU/SPICE)
 spice-vdagent
 python3
+
+# Actualizaciones (docs/actualizaciones-debian.md): icono en la bandeja cuando
+# hay novedades y ventana para instalarlas con la contraseña de administrador.
+# Nada se instala solo.
+packagekit
+package-update-indicator
+gnome-package-updater

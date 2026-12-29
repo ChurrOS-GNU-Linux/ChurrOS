@@ -64,7 +64,8 @@ Para preguntas y ayuda: [issues de GitHub](https://github.com/ChurrOS-GNU-Linux/
 | [Roadmap](roadmap.md) | Estado actual y objetivos pendientes. |
 | [Release](release.md) | Proceso de publicación, canales actuales y límites de integridad/firma. |
 | [Monitor de descargas](download-monitor.md) | Revisión mensual de solo lectura del índice público, firma del manifiesto y SHA-256 íntegro de cada ISO. |
-| [Migración Arch → Debian](migracion-arch-debian.md) | Diseño (no implementado) para llevar a los usuarios de ChurrOS 1.x a 2.0 conservando `@home`, con manifiesto firmado, rollback y pruebas exigidas. |
+| [Actualizaciones de 2.0](actualizaciones-debian.md) | Cómo se actualiza ChurrOS 2.0 (Debian): aviso en la bandeja, ventana de PackageKit y snapshot btrfs antes de cada cambio. |
+| [Migración Arch → Debian](migracion-arch-debian.md) | Migración de ChurrOS 1.x (Arch) a 2.0 (Debian) desde Ajustes: cómo funciona, qué conserva, vuelta atrás y cómo publicarla. |
 | [Licencias](licencias.md) | Licencia del código, componentes de terceros e inventario de arte. |
 | [Devlog](devlog.md) | Registro cronológico del desarrollo. |
 | [Código de conducta](../CODE_OF_CONDUCT.md) | Normas de convivencia y cómo reportar un incidente. |

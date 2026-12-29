@@ -32,6 +32,8 @@ if [ -n "$XWS_BIN" ]; then
     strip --strip-debug -o "$DEST/xwayland-satellite" "$XWS_BIN"
 fi
 install -m0755 "$HERE/install-in-chroot.sh" "$DEST/"
+install -m0755 "$REPO/debian/check-system-permissions.sh" "$DEST/"
+cp -r "$REPO/debian/updates/rootfs" "$DEST/updates-rootfs"
 # Branding de Calamares: el de la edición Arch (estilo, logos, SVG) con
 # branding.desc y show.qml de la variante Debian encima.
 install -d "$DEST/calamares-branding"

@@ -1,0 +1,5 @@
+// ChurrOS 2.0: snapshot btrfs de la raíz antes de cada cambio de paquetes
+// (apt, la ventana de actualizaciones de PackageKit y cualquier otra
+// herramienta que pase por apt). Si falla en btrfs, no se instala nada.
+// Ver /usr/local/sbin/churros-apt-snapshot.
+DPkg::Pre-Invoke { "/usr/local/sbin/churros-apt-snapshot"; };

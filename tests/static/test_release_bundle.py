@@ -805,6 +805,22 @@ class ReleaseBundle(unittest.TestCase):
 
     # ------------------------------------------------------------------ firma
 
+    def test_signature_that_does_not_verify_leaves_no_manifest(self):
+        """[ota-firmada] firmado con otra clave: los equipos lo rechazarían, así que no sale."""
+        self.require()
+        project = copy_checkout(self.tmp / "project-wrong-key")
+        bin_dir = self.tmp / "minisign-wrong-key"
+        executable(bin_dir / "minisign", MINISIGN_STUB.replace("-V) [ -s \"$sig\" ] ;;", "-V) exit 1 ;;"))
+        env = self.release_env()
+        env["PATH"] = f"{bin_dir}{os.pathsep}{env['PATH']}"
+        result = subprocess.run(["bash", str(project / RELEASE_SCRIPT), "x86_64"], cwd=project, env=env,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=300)
+        self.assertNotEqual(result.returncode, 0, "[ota-firmada] el build acepta una firma que no verifica")
+        self.assertIn("no verifica", result.stderr)
+        out = project / "release" / "x86_64"
+        self.assertFalse((out / "updates.json").exists(), "[ota-firmada] dejó un manifiesto que nadie aceptaría")
+        self.assertFalse((out / "updates.json.minisig").exists())
+
     def test_manifest_signing(self):
         """Si hay clave pública, la firma se puede verificar de punta a punta.
 

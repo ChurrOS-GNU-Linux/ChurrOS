@@ -19,6 +19,13 @@ class DebianNiriDesktopTest(unittest.TestCase):
         self.assertNotRegex(kdl, r'(?m)^\s*spawn-at-startup\s+"waybar"', "[debian-waybar] duplicate startup")
         self.assertIn("systemctl --global enable waybar.service", install)
 
+    def test_niri_runtime_library(self):
+        # niri no está en trixie: va como binario aparte y enlaza libseat.so.1.
+        # Con --no-install-recommends nada lo trae, y `niri validate` (y la
+        # sesión) mueren con "libseat.so.1: cannot open shared object file".
+        packages = (ROOT / "packages.txt").read_text().split()
+        self.assertIn("libseat1", packages, "[debian-libseat] niri no arranca sin libseat1")
+
     def test_foot_uses_login_shell(self):
         foot = (ROOT / "rootfs/etc/skel/.config/foot/foot.ini").read_text()
         self.assertIsNone(re.search(r"(?m)^\s*shell\s*=.*$", foot), "[debian-foot] use the user's installed login shell")

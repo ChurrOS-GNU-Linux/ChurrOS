@@ -1,0 +1,16 @@
+[Unit]
+Description=ChurrOS: termina la migración desde ChurrOS 1.x (Arch)
+Documentation=https://github.com/ChurrOS-GNU-Linux/ChurrOS/blob/main/docs/migracion-arch-debian.md
+ConditionPathExists=/var/lib/churros/migration/pending
+After=local-fs.target boot-efi.mount
+RequiresMountsFor=/boot/efi /home
+Before=greetd.service display-manager.service systemd-user-sessions.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/churros/churros-migration-firstboot
+RemainAfterExit=yes
+TimeoutStartSec=20min
+
+[Install]
+WantedBy=multi-user.target

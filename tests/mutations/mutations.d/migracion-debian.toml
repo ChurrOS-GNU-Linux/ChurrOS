@@ -1,0 +1,111 @@
+# Migración de ChurrOS 1.x (Arch) a 2.0 (Debian): docs/migracion-arch-debian.md.
+# Cada mutación es un fallo realista del cliente (churros-update-utils), del
+# primer arranque de Debian o de Ajustes, que tiene que hacer fallar su prueba.
+
+[[mutation]]
+name = "migración: una edición sin entrada recibe la de niri"
+file = "archiso/airootfs/usr/bin/churros-update-utils"
+find = "entry = editions.get(os.environ[\"CHURROS_EDITION\"])"
+replace = "entry = editions.get(os.environ[\"CHURROS_EDITION\"]) or editions.get(\"niri\")"
+caught_by = "tests.static.test_migracion_debian"
+expect = "[migracion-manifiesto]"
+why = "Un XFCE o un servidor recibiría un sistema niri y perdería su escritorio o sus servicios."
+
+[[mutation]]
+name = "migración: la firma de updates.json vale como manifiesto de migración"
+file = "archiso/airootfs/usr/bin/churros-update-utils"
+find = "        *\"Trusted comment: $MIGRATION_COMMENT\"*) ;;"
+replace = "        *) ;;"
+caught_by = "tests.static.test_migracion_debian"
+expect = "[migracion-firma]"
+why = "Cualquier fichero firmado con la clave de releases pasaría por un manifiesto de migración."
+
+[[mutation]]
+name = "migración: un disco cifrado no bloquea"
+file = "archiso/airootfs/usr/bin/churros-update-utils"
+find = "        /dev/mapper/*|/dev/dm-*) echo \"El disco está cifrado: la migración en el sitio no lo admite todavía.\" ;;"
+replace = "        /dev/mapper/*|/dev/dm-*) ;;"
+caught_by = "tests.static.test_migracion_debian"
+expect = "[migracion-requisitos]"
+why = "Debian arrancaría sin crypttab ni el initramfs que abre el disco: no llegaría a confirmar."
+
+[[mutation]]
+name = "migración: la contraseña no se copia"
+file = "archiso/airootfs/usr/bin/churros-update-utils"
+find = "    shadow_d.append(shadow_by_name.get(user[0], [user[0], \"!\", \"\", \"\", \"\", \"\", \"\", \"\", \"\"]))"
+replace = "    shadow_d.append([user[0], \"!\", \"\", \"\", \"\", \"\", \"\", \"\", \"\"])"
+caught_by = "tests.static.test_migracion_debian"
+expect = "[migracion-usuarios]"
+why = "Tras reiniciar, nadie podría entrar: la cuenta quedaría bloqueada."
+
+[[mutation]]
+name = "migración: wheel no pasa a sudo"
+file = "archiso/airootfs/usr/bin/churros-update-utils"
+find = "RENAME = {\"wheel\": \"sudo\", \"network\": \"netdev\"}"
+replace = "RENAME = {\"network\": \"netdev\"}"
+caught_by = "tests.static.test_migracion_debian"
+expect = "[migracion-usuarios]"
+why = "El usuario perdería la administración: ni Ajustes ni sudo funcionarían en Debian."
+
+[[mutation]]
+name = "migración: / sigue apuntando al @ de Arch"
+file = "archiso/airootfs/usr/bin/churros-update-utils"
+find = "        printf 'UUID=%s / btrfs subvol=/%s,noatime,compress=zstd:1 0 0\\n' \"$uuid\" \"$MIGRATION_SUBVOL\""
+replace = "        printf 'UUID=%s / btrfs subvol=/@,noatime,compress=zstd:1 0 0\\n' \"$uuid\""
+caught_by = "tests.static.test_migracion_debian"
+expect = "[migracion-sistema]"
+why = "Debian montaría la raíz de Arch encima de la suya al arrancar."
+
+[[mutation]]
+name = "migración: no se copian las conexiones de red"
+file = "archiso/airootfs/usr/bin/churros-update-utils"
+find = "        cp -a -- \"$src/etc/NetworkManager/system-connections/.\" \"$target/etc/NetworkManager/system-connections/\""
+replace = "        :"
+caught_by = "tests.static.test_migracion_debian"
+expect = "[migracion-sistema]"
+why = "El equipo arrancaría sin Wi-Fi y sin forma de volver a conectarse sin la contraseña a mano."
+
+[[mutation]]
+name = "migración: Debian queda como arranque fijo"
+file = "archiso/airootfs/usr/bin/churros-update-utils"
+find = "\t\t\tset churros_try=0\n\t\t\tsave_env -f (\\$churros_esp)/$MIGRATION_ENV churros_try\n"
+replace = ""
+caught_by = "tests.static.test_migracion_debian"
+expect = "[migracion-arranque]"
+why = "Si Debian no arranca, el equipo intentaría arrancarlo para siempre en vez de volver a Arch."
+
+[[mutation]]
+name = "migración: el primer arranque confirma aunque falle grub-install"
+file = "debian/migration/rootfs/usr/lib/churros/churros-migration-firstboot"
+find = "    install_bootloader\n"
+replace = "    install_bootloader || true\n"
+caught_by = "tests.static.test_migracion_debian"
+expect = "[migracion-primer-arranque]"
+why = "Se daría por hecha una migración sin cargador de Debian; al borrar el @ de Arch, el equipo no arrancaría."
+
+[[mutation]]
+name = "migración: el escritorio de Arch se sobrescribe sin guardarlo"
+file = "debian/migration/rootfs/usr/lib/churros/churros-migration-firstboot"
+find = "        mv \"$HOME/.config/$name\" \"$dest\""
+replace = "        rm -rf \"$HOME/.config/$name\""
+caught_by = "tests.static.test_migracion_debian"
+expect = "[migracion-primer-arranque]"
+why = "Se perdería la configuración personal del usuario, que la migración promete conservar."
+
+[[mutation]]
+name = "migración: Ajustes ofrece la migración aunque haya bloqueos"
+file = "rust/preferences/src/services/update.rs"
+find = "            if (code == 3) == blockers.is_empty() {\n                return None;\n            }\n"
+replace = ""
+caught_by = "cargo test --offline --locked --manifest-path rust/Cargo.toml -p churros-settings migration_check"
+expect = "[migracion-ajustes]"
+why = "Un código y unas líneas que no cuadran indican una salida a medias: no se ofrece nada que no se entienda."
+
+[[mutation]]
+name = "migración: el estado solo lo lee root"
+file = "archiso/airootfs/usr/bin/churros-update-utils"
+find = "    chmod 0755 -- \"$1\"\n"
+replace = "    chmod 0700 -- \"$1\"\n"
+caught_by = "tests.static.test_migracion_debian"
+expect = "[migracion-estado]"
+why = "Ajustes, que comprueba como el usuario, no vería que falta reiniciar, y la lista de paquetes no llegaría a ~/.arch-old (visto en la VM)."

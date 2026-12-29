@@ -179,6 +179,18 @@ const CALLERS = [
     },
     {
         file: "rust/preferences/src/services/update.rs",
+        source: ['"churros-pkexec", "/usr/bin/churros-update-utils", "migrate"]'],
+        argv: ["/usr/bin/churros-update-utils", "migrate"],
+        expect: KEEP,
+    },
+    {
+        file: "rust/preferences/src/services/update.rs",
+        source: ['"churros-pkexec", "/usr/bin/churros-update-utils", "migrate-cancel"]'],
+        argv: ["/usr/bin/churros-update-utils", "migrate-cancel"],
+        expect: KEEP,
+    },
+    {
+        file: "rust/preferences/src/services/update.rs",
         source: ['"churros-pkexec", "/usr/local/bin/churros-snapshot", "list", "--json"'],
         argv: ["/usr/local/bin/churros-snapshot", "list", "--json"],
         expect: YES,
@@ -324,6 +336,13 @@ const DENIED = [
     ["/usr/bin/churros-update-utils", "https://evil.example/"],
     ["/usr/bin/churros-update-utils", ""],
     ["/usr/bin/churros-update-utils", "--help"],
+    // La migración: dos órdenes exactas; migrate-check no pasa por pkexec.
+    ["/usr/bin/churros-update-utils", "migrate-check"],
+    ["/usr/bin/churros-update-utils", "migrate", "extra"],
+    ["/usr/bin/churros-update-utils", "migrate", "https://evil.example/"],
+    ["/usr/bin/churros-update-utils", "migrate-cancel", "--force"],
+    ["/usr/bin/churros-update-utils", "migrate migrate"],
+    ["/usr/bin/churros-update-utils", "migrate\n"],
     // churros-snapshot: tres argv exactos.
     ["/usr/local/bin/churros-snapshot"],
     ["/usr/local/bin/churros-snapshot", "list"],

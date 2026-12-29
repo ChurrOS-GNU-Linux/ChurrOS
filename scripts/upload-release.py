@@ -522,6 +522,121 @@ La lista de paquetes de cada ISO sale de la propia imagen. Para ver qué cambió
     return notes, []
 
 
+MIGRATION_COMMENT = "ChurrOS migration manifest"
+OTA_COMMENT = "ChurrOS utilities v{version} {arch}"
+
+# Lo que solo sale por su camino comprobado (--ota-only, --migration-only o
+# las ISO): con --file se subiría sin mirar la firma ni las sumas.
+PROTECTED_NAMES = re.compile(
+    r"^(updates\.json|migration\.json|SHA256SUMS.*|.*\.minisig|churros-utils.*\.tar\.zst|churros-rootfs-.*\.tar\.zst)$")
+
+
+# Lo mismo que acepta churros-update-utils: un nombre, nunca una ruta.
+BUNDLE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\.tar\.zst")
+
+
+def protected_file(name: str) -> bool:
+    return bool(PROTECTED_NAMES.match(name))
+
+
+def sha256_file(path: Path) -> str:
+    import hashlib
+
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(8 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def ota_problems(directory: Path, version: str, arch: str, pubkey: Path = PUBKEY,
+                 run=subprocess.run) -> tuple[list[Path], list[str]]:
+    """Bundles OTA a subir (manifiesto el último) o qué falla.
+
+    Lo deja scripts/build-churros-release.sh. Antes de conectar: firma de la
+    clave de releases con su comentario de confianza, versión y arquitectura
+    del manifiesto, y cada bundle presente con el SHA-256 del manifiesto.
+    Sin esto se publicaba una actualización que ningún equipo aceptaría (o,
+    con --file, un manifiesto sin firmar).
+    """
+    manifest = directory / "updates.json"
+    signature = directory / "updates.json.minisig"
+    problems = [f"falta {p}" for p in (manifest, signature) if not p.is_file()]
+    if problems:
+        return [], problems
+    result = run(["minisign", "-V", "-p", str(pubkey), "-m", str(manifest), "-x", str(signature)],
+                 capture_output=True, text=True)
+    comment = OTA_COMMENT.format(version=version, arch=arch)
+    if result.returncode != 0 or f"Trusted comment: {comment}" not in result.stdout:
+        problems.append(f"{signature.name} no verifica con {pubkey} como «{comment}»")
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    if data.get("version") != version:
+        problems.append(f"{manifest} es de la versión {data.get('version')}, no de la {version}")
+    if data.get("arch") != arch:
+        problems.append(f"{manifest} es de {data.get('arch')}, no de {arch}")
+    entries = [("general", {"file": data.get("file"), "sha256": data.get("sha256")}),
+               *sorted((data.get("editions") or {}).items())]
+    files = []
+    for name, entry in entries:
+        if not BUNDLE_NAME.fullmatch(str(entry.get("file") or "")):
+            problems.append(f"{name}: nombre de bundle inválido en el manifiesto: {entry.get('file')!r}")
+            continue
+        path = directory / entry["file"]
+        if not path.is_file():
+            problems.append(f"{name}: falta {path}")
+        elif sha256_file(path) != entry.get("sha256"):
+            problems.append(f"{name}: {path.name} no tiene el SHA-256 del manifiesto")
+        elif path not in files:
+            files.append(path)
+    return [*files, signature, manifest], problems
+
+
+
+def migration_problems(directory: Path, pubkey: Path = PUBKEY, run=subprocess.run) -> tuple[list[Path], list[str]]:
+    """Ficheros de la migración a subir (el manifiesto el último) o qué falla.
+
+    Lo deja debian/migration/build-migration-release.sh. Se comprueba antes de
+    conectar: firma de la clave de releases con el comentario de migración,
+    y cada fichero del manifiesto presente con su tamaño y su SHA-256.
+    """
+    manifest = directory / "migration.json"
+    signature = directory / "migration.json.minisig"
+    problems = [f"falta {p}" for p in (manifest, signature) if not p.is_file()]
+    if problems:
+        return [], problems
+    result = run(["minisign", "-V", "-p", str(pubkey), "-m", str(manifest), "-x", str(signature)],
+                 capture_output=True, text=True)
+    if result.returncode != 0 or f"Trusted comment: {MIGRATION_COMMENT}" not in result.stdout:
+        problems.append(f"{signature.name} no verifica con {pubkey} como manifiesto de migración")
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    files = []
+    for edition, entry in sorted(data.get("editions", {}).items()):
+        if not BUNDLE_NAME.fullmatch(str(entry.get("file", ""))):
+            problems.append(f"{edition}: nombre de fichero inválido en el manifiesto: {entry.get('file')!r}")
+            continue
+        path = directory / str(entry.get("file", ""))
+        if not path.is_file():
+            problems.append(f"{edition}: falta {path}")
+            continue
+        if path.stat().st_size != entry.get("size"):
+            problems.append(f"{edition}: {path.name} no tiene el tamaño del manifiesto")
+            continue
+        if sha256_file(path) != entry.get("sha256"):
+            problems.append(f"{edition}: {path.name} no tiene el SHA-256 del manifiesto")
+            continue
+        files.append(path)
+    if not files and not problems:
+        problems.append("el manifiesto no tiene ediciones")
+    return [*files, signature, manifest], problems
+
+
+def upload_migration(base_url: str, token: str, files: list[Path], arch: str) -> None:
+    dest = f"churros/{arch}"
+    print(f"\n==> Subiendo la migración a /{dest}/ (el manifiesto el último)...")
+    for p in files:
+        upload_tus(base_url, token, p, dest)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Sube ficheros de release a download.churroslinux.org")
     parser.add_argument("--url", default=DEFAULT_URL, help=f"URL base de FileBrowser (def: {DEFAULT_URL})")
@@ -532,6 +647,9 @@ def main():
     parser.add_argument("--arch", default="x86_64", help="Arquitectura de los bundles OTA (def: x86_64)")
     parser.add_argument("--ota-only", action="store_true", help="Solo subir bundles OTA (/churros/)")
     parser.add_argument("--iso-only", action="store_true", help="Solo subir ISOs y sumas a la raíz (/)")
+    parser.add_argument("--migration-only", action="store_true",
+                        help="Solo subir la migración a ChurrOS 2.0 (release/migration/<arch>/ -> /churros/<arch>/; "
+                             "docs/migracion-arch-debian.md)")
     parser.add_argument("--file", help="Subir un fichero específico")
     parser.add_argument("--dest", default="", help="Directorio remoto de destino para --file (def: raíz)")
     parser.add_argument("--packages-only", action="store_true",
@@ -566,10 +684,34 @@ def main():
     # Las sumas de las ISO se firman antes de subir nada (#315): sin la clave
     # privada no se publica ninguna ISO sin firma.
     secret_key = os.getenv("CHURROS_RELEASE_SECRET_KEY")
-    if not args.ota_only and not args.packages_only and not args.file:
+    if not args.ota_only and not args.packages_only and not args.file and not args.migration_only:
         if not secret_key or not Path(secret_key).is_file():
             print("Error: para subir las ISO, CHURROS_RELEASE_SECRET_KEY tiene que apuntar a la clave minisign "
                   "privada (la misma que firma updates.json; docs/release.md)", file=sys.stderr)
+            sys.exit(1)
+
+    # Nada firmado sale por --file: ni manifiestos, ni firmas, ni sumas, ni
+    # bundles. Cada uno tiene su camino, que comprueba la firma.
+    if args.file and protected_file(Path(args.file).name):
+        print(f"Error: {Path(args.file).name} no se sube con --file (no se comprobaría su firma): "
+              "usa --ota-only, --migration-only o la subida de las ISO", file=sys.stderr)
+        sys.exit(1)
+
+    # Los bundles OTA se comprueban enteros antes de pedir la contraseña.
+    upload_ota = not (args.iso_only or args.packages_only or args.migration_only or args.file)
+    ota_files = []
+    if upload_ota:
+        ota_files, problems = ota_problems(repo_root / "release" / args.arch, VERSION, args.arch)
+        if problems:
+            print("Error: no se sube la actualización:\n  " + "\n  ".join(problems), file=sys.stderr)
+            sys.exit(1)
+
+    # La migración se comprueba entera antes de pedir la contraseña.
+    migration_files = []
+    if args.migration_only:
+        migration_files, problems = migration_problems(repo_root / "release" / "migration" / args.arch)
+        if problems:
+            print("Error: no se sube la migración:\n  " + "\n  ".join(problems), file=sys.stderr)
             sys.exit(1)
 
     if not args.password:
@@ -578,6 +720,10 @@ def main():
     print(f"==> Conectando a {args.url} como '{args.user}'...")
     token = login(args.url, args.user, args.password)
     print("✓ Autenticación exitosa.")
+
+    if args.migration_only:
+        upload_migration(args.url, token, migration_files, args.arch)
+        return
 
     if args.file:
         path = Path(args.file)
@@ -591,24 +737,12 @@ def main():
     # churros-update-utils 1.5+ los lee de /churros/<arch>/ y exige
     # updates.json.minisig. La 1.4 (sin clave pública) lee /churros/ y solo
     # comprueba el sha256: se publica también ahí para que pueda actualizar.
-    if not args.iso_only and not args.packages_only:
-        ota_dir = repo_root / "release" / args.arch
-        manifest = ota_dir / "updates.json"
-        signature = ota_dir / "updates.json.minisig"
-        bundles = [ota_dir / f"churros-utils{edition}-{VERSION}-{args.arch}.tar.zst"
-                   for edition in ("", "-niri", "-xfce")]
-        missing = [p.name for p in (manifest, signature, *bundles) if not p.is_file()]
-        if missing:
-            print(f"Error: faltan en {ota_dir}: {', '.join(missing)}", file=sys.stderr)
-            sys.exit(1)
-        if json.loads(manifest.read_text(encoding="utf-8")).get("version") != VERSION:
-            print(f"Error: {manifest} no es de la versión {VERSION}", file=sys.stderr)
-            sys.exit(1)
+    if upload_ota:
         destinations = [f"churros/{args.arch}"] + (["churros"] if args.arch == "x86_64" else [])
         for dest in destinations:
             print(f"\n==> Subiendo bundles OTA a /{dest}/...")
             # El manifiesto al final: nadie lo ve antes de que estén los bundles.
-            for p in (*bundles, signature, manifest):
+            for p in ota_files:
                 upload_tus(args.url, token, p, dest)
 
     # Subida de ISOs a la raíz (/)

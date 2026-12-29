@@ -44,6 +44,49 @@ pub struct ChurrosUpdate {
     pub sha256: String,
 }
 
+/// Migración a ChurrOS 2.0 (Debian), según `churros-update-utils migrate-check`
+/// (docs/migracion-arch-debian.md).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Migration {
+    /// Se ofrece. `blockers` vacío: se puede instalar ya.
+    Available { to: String, bytes: u64, blockers: Vec<String> },
+    /// Ya construida: falta reiniciar.
+    Prepared { to: String },
+    /// No hay migración para este sistema (edición, versión o servidor).
+    NotAvailable,
+}
+
+/// Interpreta la salida de `migrate-check`: la primera línea dice el estado y
+/// las `BLOQUEO` siguientes, qué impide migrar. Cualquier otra cosa (un error,
+/// una salida a medias) es `None`: no se ofrece nada que no se entienda.
+pub(crate) fn parse_migration_check(code: i32, out: &str) -> Option<Migration> {
+    let mut lines = out.lines().map(str::trim).filter(|l| !l.is_empty());
+    let first = lines.next()?;
+    let mut words = first.split_whitespace();
+    let valid_version = |v: &str| !v.is_empty() && v.split('.').all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()));
+    match (words.next()?, code) {
+        ("DISPONIBLE", 0 | 3) => {
+            let to = words.next().filter(|v| valid_version(v))?.to_string();
+            let bytes = words.next()?.parse().ok()?;
+            let blockers: Vec<String> = lines
+                .filter_map(|l| l.strip_prefix("BLOQUEO "))
+                .map(str::to_string)
+                .collect();
+            // El código y las líneas tienen que decir lo mismo.
+            if (code == 3) == blockers.is_empty() {
+                return None;
+            }
+            Some(Migration::Available { to, bytes, blockers })
+        }
+        ("PREPARADA", 0) => {
+            let to = words.next().filter(|v| valid_version(v))?.to_string();
+            Some(Migration::Prepared { to })
+        }
+        ("NO_DISPONIBLE", 2) => Some(Migration::NotAvailable),
+        _ => None,
+    }
+}
+
 /// La comprobación no pudo completarse: sin red, comando ausente, timeout...
 ///
 /// Es distinto de "no hay actualizaciones": la página no puede decir "al día"
@@ -565,6 +608,37 @@ impl UpdateService {
         )
     }
 
+    /// ¿Se ofrece la migración a ChurrOS 2.0? La comprueba el propio
+    /// `churros-update-utils` (firma, edición, versión y requisitos del
+    /// equipo), como el usuario y sin pkexec: solo lee.
+    pub fn check_migration() -> Result<Migration, CheckFailed> {
+        if std::path::Path::new("/run/archiso").exists() {
+            return Ok(Migration::NotAvailable);
+        }
+        let (code, out, _) =
+            churros_services::run(&["/usr/bin/churros-update-utils", "migrate-check"], 60_000).ok_or(CheckFailed)?;
+        parse_migration_check(code, &out).ok_or(CheckFailed)
+    }
+
+    /// Descarga y prepara la migración (root). No la arranca: hace falta
+    /// reiniciar. Puede tardar: descarga varios GB.
+    pub fn run_migration(cb: &dyn Fn(&str)) -> bool {
+        run_streaming(
+            &["churros-pkexec", "/usr/bin/churros-update-utils", "migrate"],
+            Duration::from_secs(4 * 60 * 60),
+            cb,
+        )
+    }
+
+    /// Deshace una migración preparada que aún no se ha arrancado.
+    pub fn cancel_migration(cb: &dyn Fn(&str)) -> bool {
+        run_streaming(
+            &["churros-pkexec", "/usr/bin/churros-update-utils", "migrate-cancel"],
+            Duration::from_secs(10 * 60),
+            cb,
+        )
+    }
+
     /// Reparación pendiente de las ISO 1.4/1.5: paquetes de CachyOS que Arch
     /// tiene (y, si el kernel no tiene repositorio, linux-cachyos). Vacía si
     /// no hay nada que hacer o en el Live.
@@ -935,5 +1009,33 @@ mod tests {
             Err(CheckFailed)
         );
         assert_eq!(parse_pacman_qu(None), Err(CheckFailed));
+    }
+
+    #[test]
+    fn migration_check_output_is_parsed_strictly() {
+        assert_eq!(
+            parse_migration_check(0, "DISPONIBLE 2.0 3221225472\n"),
+            Some(Migration::Available { to: "2.0".into(), bytes: 3221225472, blockers: vec![] })
+        );
+        assert_eq!(
+            parse_migration_check(3, "DISPONIBLE 2.0 10\nBLOQUEO El disco está cifrado\nBLOQUEO Conecta el cargador\n"),
+            Some(Migration::Available {
+                to: "2.0".into(),
+                bytes: 10,
+                blockers: vec!["El disco está cifrado".into(), "Conecta el cargador".into()],
+            })
+        );
+        assert_eq!(parse_migration_check(0, "PREPARADA 2.0\n"), Some(Migration::Prepared { to: "2.0".into() }));
+        assert_eq!(parse_migration_check(2, "NO_DISPONIBLE no hay migración para esta edición\n"), Some(Migration::NotAvailable));
+        assert_eq!(
+            parse_migration_check(0, "DISPONIBLE 2.0 10\nBLOQUEO El disco está cifrado\n"),
+            None,
+            "[migracion-ajustes] un bloqueo con código 0 se ofrece"
+        );
+        assert_eq!(parse_migration_check(3, "DISPONIBLE 2.0 10\n"), None, "[migracion-ajustes] código 3 sin bloqueos");
+        assert_eq!(parse_migration_check(1, "DISPONIBLE 2.0 10\n"), None, "[migracion-ajustes] un error es «disponible»");
+        assert_eq!(parse_migration_check(1, ""), None);
+        assert_eq!(parse_migration_check(0, "DISPONIBLE ../x 10\n"), None);
+        assert_eq!(parse_migration_check(0, "DISPONIBLE 2.0 muchos\n"), None);
     }
 }

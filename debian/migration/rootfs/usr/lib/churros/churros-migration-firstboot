@@ -1,0 +1,144 @@
+#!/usr/bin/env bash
+#
+# churros-migration-firstboot — primer arranque de ChurrOS 2.0 (Debian) tras
+# migrar desde ChurrOS 1.x (Arch) con `churros-update-utils migrate`.
+# Lo lanza churros-migration-firstboot.service solo si existe
+# /var/lib/churros/migration/pending (lo escribe la migración, nunca el
+# instalador): en una instalación normal no hace nada.
+#
+# Hasta que este script termina, el GRUB de Arch sigue siendo el cargador
+# del equipo y el siguiente arranque vuelve a Arch: si Debian no llega
+# hasta aquí, la migración no se ha confirmado. Al terminar:
+#   1. genera el idioma que usaba Arch;
+#   2. instala el GRUB de Debian en la ESP (con una entrada para volver a
+#      Arch, /etc/grub.d/41_churros_arch) y lo deja como cargador;
+#   3. en cada home: la configuración de escritorio de Arch pasa a
+#      ~/.arch-old/config y se pone la de ChurrOS 2.0; lo demás no se toca;
+#   4. marca la migración como completada también en el @ de Arch.
+#
+# CHURROS_ROOT permite probarlo sobre un árbol de prueba
+# (scripts/test-privileged-helpers.py); las órdenes del sistema se pueden
+# sustituir por funciones al cargarlo con `source`.
+
+set -euo pipefail
+export LC_ALL=C
+
+ROOT="${CHURROS_ROOT:-}"
+STATE_DIR="$ROOT/var/lib/churros/migration"
+PENDING="$STATE_DIR/pending"
+SKEL_CONFIG="$ROOT/etc/skel/.config"
+LOG="$ROOT/var/log/churros-migration.log"
+BOOTLOADER_ID=ChurrOS-Debian
+ESP_DIR=/boot/efi
+ENV_FILE=""
+ARCH_VERSION=""
+USERS=()
+
+log() { printf '%s\n' "$*"; }
+
+read_pending() {
+    local key value
+    while IFS='=' read -r key value; do
+        case "$key" in
+            ESP_DIR) ESP_DIR="$value" ;;
+            ENV_FILE) ENV_FILE="$value" ;;
+            ARCH_VERSION) ARCH_VERSION="$value" ;;
+            USER) USERS+=("$value") ;;
+        esac
+    done < "$PENDING"
+}
+
+generate_locale() {
+    if command -v locale-gen >/dev/null 2>&1 && [ -f "$ROOT/etc/locale.gen" ]; then
+        log "Generando el idioma..."
+        locale-gen || log "AVISO: locale-gen falló; el idioma queda en inglés hasta repetirlo"
+    fi
+}
+
+install_bootloader() {
+    log "Instalando el cargador de arranque de ChurrOS 2.0..."
+    grub-install --target=x86_64-efi --efi-directory="$ESP_DIR" --bootloader-id="$BOOTLOADER_ID" --recheck
+    # También la ruta de respaldo (EFI/BOOT/BOOTX64.EFI), la que usan los
+    # firmwares que olvidan las entradas de la NVRAM.
+    grub-install --target=x86_64-efi --efi-directory="$ESP_DIR" --removable
+    update-grub
+}
+
+# adapt_home USUARIO HOME — como el propio usuario (runuser): un enlace
+# simbólico en su home no puede convertir esto en una escritura de root.
+adapt_home() {
+    local user="$1" home="$2"
+    [ -d "$home" ] || return 0
+    runuser -u "$user" -- env HOME="$home" SKEL_CONFIG="$SKEL_CONFIG" PACKAGES="$STATE_DIR/paquetes-arch.txt" bash -s <<'SH'
+set -eu
+old="$HOME/.arch-old/config"
+mkdir -p "$old" "$HOME/.config"
+for src in "$SKEL_CONFIG"/*; do
+    [ -e "$src" ] || continue
+    name="${src##*/}"
+    if [ -e "$HOME/.config/$name" ] || [ -L "$HOME/.config/$name" ]; then
+        dest="$old/$name"
+        [ -e "$dest" ] && dest="$dest.$(date +%s)"
+        mv "$HOME/.config/$name" "$dest"
+    fi
+    cp -r "$src" "$HOME/.config/$name"
+done
+if [ -r "$PACKAGES" ]; then
+    cp "$PACKAGES" "$HOME/.arch-old/paquetes-arch.txt"
+fi
+cat > "$HOME/.arch-old/LEEME.txt" <<'TXT'
+Tu equipo se actualizó de ChurrOS 1.x (Arch) a ChurrOS 2.0 (Debian).
+
+- Tus archivos, documentos y la configuración de tus aplicaciones siguen
+  donde estaban.
+- La configuración del escritorio que usabas en Arch (niri, barra, terminal,
+  lanzador...) está en config/. ChurrOS 2.0 usa la suya; puedes copiar de
+  ahí lo que quieras recuperar.
+- paquetes-arch.txt es la lista de programas que tenías instalados en Arch.
+- El sistema anterior sigue en el disco: en el menú de arranque aparece como
+  «ChurrOS 1.x (Arch, sistema anterior)».
+TXT
+SH
+}
+
+# mark_arch_completed — el Arch anterior (subvolumen @) deja de ofrecer la
+# migración si se vuelve a arrancar desde su entrada.
+mark_arch_completed() {
+    local source device top
+    source="$(findmnt -no SOURCE /)"
+    device="${source%%\[*}"
+    top="$(mktemp -d /run/churros-migration-top.XXXXXX)"
+    if mount -o subvolid=5 "$device" "$top"; then
+        if [ -d "$top/@/var/lib/churros/migration" ]; then
+            printf 'completada\n' > "$top/@/var/lib/churros/migration/estado"
+        fi
+        umount "$top"
+    fi
+    rmdir "$top"
+}
+
+main() {
+    local entry user home
+    [ -f "$PENDING" ] || exit 0
+    exec > >(tee -a "$LOG") 2>&1
+    read_pending
+    log "=== Migración desde ChurrOS ${ARCH_VERSION:-1.x}: primer arranque $(date '+%F %T') ==="
+    generate_locale
+    install_bootloader
+    for entry in "${USERS[@]}"; do
+        IFS=: read -r user _ _ home <<< "$entry"
+        log "Adaptando el escritorio de $user..."
+        adapt_home "$user" "$home" || log "AVISO: no se pudo adaptar $home"
+    done
+    if [ -n "$ENV_FILE" ]; then
+        rm -f -- "$ESP_DIR/$ENV_FILE"
+    fi
+    mark_arch_completed || log "AVISO: no se pudo marcar la migración en el sistema anterior"
+    mv -f -- "$PENDING" "$STATE_DIR/completada"
+    sync
+    log "Migración completada."
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+    main "$@"
+fi

@@ -24,6 +24,9 @@ OUT="${CHURROS_RELEASE_OUT:-$PROJECT_DIR/release}"
 STAGE="$(mktemp -d)"
 ARCH="${1:-$(uname -m)}"
 SECRET_KEY="${CHURROS_RELEASE_SECRET_KEY:-}"
+# Clave pública con la que se comprueba la firma recién hecha: la que llevan
+# los equipos. ./churros test --upgrade pasa la de su clave desechable.
+PUBKEY="${CHURROS_RELEASE_PUBKEY:-$PROJECT_DIR/archiso/airootfs/usr/share/churros/churros-release.pubkey}"
 
 case "$ARCH" in
     x86_64|aarch64|i686) ;;
@@ -203,6 +206,14 @@ EOF
 minisign -S -s "$SECRET_KEY" -m "$ARCH_OUT/updates.json" \
     -x "$ARCH_OUT/updates.json.minisig" \
     -t "ChurrOS utilities v${VERSION} ${ARCH}"
+
+# Una firma con otra clave saldría igual y todos los equipos la rechazarían:
+# sin firma que verifique con la clave de los equipos, no hay release.
+if ! minisign -V -p "$PUBKEY" -m "$ARCH_OUT/updates.json" -x "$ARCH_OUT/updates.json.minisig" >/dev/null; then
+    rm -f "$ARCH_OUT/updates.json" "$ARCH_OUT/updates.json.minisig"
+    echo "Error: la firma de updates.json no verifica con $PUBKEY (¿otra clave privada?); no se deja ningún manifiesto." >&2
+    exit 1
+fi
 
 rm -rf "$STAGE"
 

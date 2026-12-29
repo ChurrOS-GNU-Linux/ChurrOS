@@ -252,6 +252,8 @@ decide YES "$S/timedatectl" set-ntp false
 decide KEEP "$S/pacman" -Syu --noconfirm
 decide KEEP "$S/flatpak" update -y
 decide KEEP "$S/churros-update-utils"
+decide KEEP "$S/churros-update-utils" migrate
+decide KEEP "$S/churros-update-utils" migrate-cancel
 decide KEEP "$L/churros-snapshot" delete "$STAMP"
 decide KEEP "$L/churros-write-root-config" greetd-autologin on
 decide KEEP "$L/churros-write-root-config" regreet-greeting "Hola mundo"
@@ -262,6 +264,7 @@ decide DEFAULT "$S/yay" -Syu
 decide DEFAULT "$L/churros-theme"
 decide DEFAULT "$L/churros-snapshot" list --json extra
 decide DEFAULT "$S/churros-update-utils" ""
+decide DEFAULT "$S/churros-update-utils" migrate extra
 decide DEFAULT "$L/churros-write-root-config" /etc/greetd/config.toml
 decide DEFAULT --user "$PROBE_USER" "$L/churros-snapshot" list --json
 

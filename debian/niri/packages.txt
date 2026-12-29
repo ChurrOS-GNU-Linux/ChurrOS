@@ -12,6 +12,8 @@ mate-polkit
 xdg-user-dirs
 
 # Escritorio
+# niri (binario aparte) enlaza libseat: sin él no arranca ni valida su config.
+libseat1
 waybar
 fuzzel
 foot
@@ -60,3 +62,10 @@ fonts-noto-color-emoji
 adwaita-icon-theme
 gnome-icon-theme
 python3
+
+# Actualizaciones (docs/actualizaciones-debian.md): icono en la bandeja cuando
+# hay novedades y ventana para instalarlas con la contraseña de administrador.
+# Nada se instala solo.
+packagekit
+package-update-indicator
+gnome-package-updater

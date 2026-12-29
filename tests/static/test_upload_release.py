@@ -449,3 +449,129 @@ class Provenance(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def ota_release(directory: Path, key: Path, pub: Path, version: str = "1.6.1", arch: str = "x86_64",
+                comment: str | None = None) -> None:
+    """release/<arch>/ como lo deja build-churros-release.sh, firmado con KEY."""
+    import hashlib
+    import json
+
+    bundles = {"": b"general", "-niri": b"niri", "-xfce": b"xfce"}
+    names = {}
+    for suffix, data in bundles.items():
+        name = f"churros-utils{suffix}-{version}-{arch}.tar.zst"
+        (directory / name).write_bytes(data)
+        names[suffix] = (name, hashlib.sha256(data).hexdigest())
+    manifest = {"version": version, "arch": arch, "date": "2027-01-01",
+                "file": names[""][0], "sha256": names[""][1],
+                "editions": {"niri": {"file": names["-niri"][0], "sha256": names["-niri"][1]},
+                             "xfce": {"file": names["-xfce"][0], "sha256": names["-xfce"][1]}}}
+    (directory / "updates.json").write_text(json.dumps(manifest, indent=2))
+    subprocess.run(["minisign", "-S", "-s", str(key), "-m", str(directory / "updates.json"),
+                    "-x", str(directory / "updates.json.minisig"),
+                    "-t", comment or f"ChurrOS utilities v{version} {arch}"], check=True, capture_output=True)
+
+
+class SignedOta(unittest.TestCase):
+    """[ota-firmada] una actualización sin firma válida de la clave de releases no se sube."""
+
+    def setUp(self):
+        testlib.require_tool(self, "minisign")
+        self.upload = load_upload_release()
+        self.tmp = Path(tempfile.mkdtemp(prefix="churros-ota-"))
+        self.addCleanup(__import__("shutil").rmtree, self.tmp, True)
+        self.key, self.pub = self.tmp / "e2e.key", self.tmp / "e2e.pub"
+        subprocess.run(["minisign", "-G", "-W", "-f", "-p", str(self.pub), "-s", str(self.key)],
+                       check=True, capture_output=True)
+        self.out = self.tmp / "x86_64"
+        self.out.mkdir()
+
+    def problems(self, pubkey=None):
+        return self.upload.ota_problems(self.out, "1.6.1", "x86_64", pubkey or self.pub)
+
+    def test_signed_release_uploads_manifest_last(self):
+        ota_release(self.out, self.key, self.pub)
+        files, problems = self.problems()
+        self.assertEqual(problems, [])
+        self.assertEqual([p.name for p in files][-2:], ["updates.json.minisig", "updates.json"],
+                         "el manifiesto se sube el último")
+        self.assertEqual(len(files), 5)
+
+    def test_signature_from_another_key_is_refused(self):
+        ota_release(self.out, self.key, self.pub)
+        other_key, other_pub = self.tmp / "otra.key", self.tmp / "otra.pub"
+        subprocess.run(["minisign", "-G", "-W", "-f", "-p", str(other_pub), "-s", str(other_key)],
+                       check=True, capture_output=True)
+        _, problems = self.problems(other_pub)
+        self.assertTrue(any("no verifica" in p for p in problems), "[ota-firmada] sube una firma de otra clave")
+
+    def test_tampered_or_unsigned_manifest_is_refused(self):
+        ota_release(self.out, self.key, self.pub)
+        (self.out / "updates.json").write_text((self.out / "updates.json").read_text().replace("2027-01-01", "2027-01-02"))
+        _, problems = self.problems()
+        self.assertTrue(any("no verifica" in p for p in problems), "[ota-firmada] sube un manifiesto cambiado")
+        (self.out / "updates.json.minisig").unlink()
+        _, problems = self.problems()
+        self.assertIn(f"falta {self.out / 'updates.json.minisig'}", problems, "[ota-firmada] sube sin firma")
+
+    def test_migration_comment_is_not_an_update(self):
+        ota_release(self.out, self.key, self.pub, comment="ChurrOS migration manifest")
+        _, problems = self.problems()
+        self.assertTrue(any("no verifica" in p for p in problems), "[ota-firmada] vale cualquier comentario")
+
+    def test_bundle_must_match_the_manifest(self):
+        ota_release(self.out, self.key, self.pub)
+        (self.out / "churros-utils-niri-1.6.1-x86_64.tar.zst").write_bytes(b"otro")
+        _, problems = self.problems()
+        self.assertTrue(any("SHA-256" in p for p in problems), "[ota-firmada] sube un bundle que no es el firmado")
+
+    def test_paths_in_the_manifest_are_refused(self):
+        import json
+
+        ota_release(self.out, self.key, self.pub)
+        data = json.loads((self.out / "updates.json").read_text())
+        data["editions"]["niri"]["file"] = "../../.ssh/id_ed25519.tar.zst"
+        (self.out / "updates.json").write_text(json.dumps(data))
+        subprocess.run(["minisign", "-S", "-s", str(self.key), "-m", str(self.out / "updates.json"),
+                        "-x", str(self.out / "updates.json.minisig"), "-t", "ChurrOS utilities v1.6.1 x86_64"],
+                       check=True, capture_output=True)
+        files, problems = self.problems()
+        self.assertTrue(any("nombre de bundle inválido" in p for p in problems))
+        self.assertFalse(any(".ssh" in str(p) for p in files))
+
+    def test_other_version_or_arch_is_refused(self):
+        ota_release(self.out, self.key, self.pub, version="1.6.0")
+        _, problems = self.upload.ota_problems(self.out, "1.6.1", "x86_64", self.pub)
+        self.assertTrue(any("versión" in p for p in problems))
+
+
+class NothingSignedThroughFile(unittest.TestCase):
+    """[ota-firmada] --file no sube manifiestos, firmas, sumas ni bundles."""
+
+    def test_protected_names(self):
+        upload = load_upload_release()
+        for name in ("updates.json", "updates.json.minisig", "migration.json", "migration.json.minisig",
+                     "SHA256SUMS", "SHA256SUMS-1.6", "SHA256SUMS-1.6.minisig",
+                     "churros-utils-1.6.1-x86_64.tar.zst", "churros-utils-niri-1.6.1-x86_64.tar.zst",
+                     "churros-rootfs-niri-2.0-x86_64.tar.zst"):
+            self.assertTrue(upload.protected_file(name), f"[ota-firmada] {name} sale por --file sin comprobar")
+        for name in ("ChurrOS-1.6-niri-x86_64.iso.torrent", "churros-live-niri-2.0.iso", "notas.md"):
+            self.assertFalse(upload.protected_file(name), name)
+
+    def test_main_refuses_before_asking_for_the_password(self):
+        result = subprocess.run([sys.executable, str(testlib.ROOT / "scripts/upload-release.py"),
+                                 "--file", "release/x86_64/updates.json"],
+                                capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("no se sube con --file", result.stderr)
+
+
+class OtaBuildVerifiesItsSignature(unittest.TestCase):
+    def test_build_checks_against_the_shipped_key(self):
+        script = (testlib.ROOT / "scripts/build-churros-release.sh").read_text()
+        self.assertIn('minisign -V -p "$PUBKEY" -m "$ARCH_OUT/updates.json"', script,
+                      "[ota-firmada] el build deja un manifiesto que los equipos no aceptarían")
+        self.assertIn("archiso/airootfs/usr/share/churros/churros-release.pubkey", script)
+        test_sh = (testlib.ROOT / "scripts/cli/test.sh").read_text()
+        self.assertEqual(test_sh.count("CHURROS_RELEASE_PUBKEY"), 2, "--upgrade firma con su clave desechable")

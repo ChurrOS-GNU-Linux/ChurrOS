@@ -1,0 +1,47 @@
+# ISO de ChurrOS 2.0 con el sistema de un usuario y sin setuid
+# (churros-live-niri-2.0-alpha.iso): las dos guardas tienen que verlo.
+
+[[mutation]]
+name = "debian-permisos: check_iso no mira el dueño"
+file = "tests/iso/check_iso.py"
+find = "                  if path != \"/\" and (1000 <= entry[\"uid\"] < 60000 or 1000 <= entry[\"gid\"] < 60000)"
+replace = "                  if path != \"/\" and False"
+caught_by = "tests.static.test_debian_permissions"
+expect = "[debian-permisos]"
+why = "Una ISO con /usr de UID 1000 pasaría la auditoría: el primer usuario sería dueño del sistema."
+
+[[mutation]]
+name = "debian-permisos: check_iso acepta sudo sin setuid"
+file = "tests/iso/check_iso.py"
+find = "        if (entry[\"uid\"], entry[\"mode\"]) != (0, 0o4755):"
+replace = "        if entry[\"mode\"] & 0o111 == 0:"
+caught_by = "tests.static.test_debian_permissions"
+expect = "[debian-permisos]"
+why = "Una ISO sin sudo funcional (o con un sudo setuid de un usuario) pasaría la auditoría."
+
+[[mutation]]
+name = "debian-permisos: el chroot acepta sudo sin setuid"
+file = "debian/check-system-permissions.sh"
+find = "    if [ \"$got\" != \"0 4755\" ]; then"
+replace = "    if [ \"${got%% *}\" != \"0\" ]; then"
+caught_by = "tests.static.test_debian_permissions"
+expect = "[debian-permisos]"
+why = "Cubic empaquetaría un sudo sin bit setuid."
+
+[[mutation]]
+name = "debian-permisos: el chroot no busca ficheros de usuario"
+file = "debian/check-system-permissions.sh"
+find = "if [ \"${#owned[@]}\" -gt 0 ]; then"
+replace = "if false; then"
+caught_by = "tests.static.test_debian_permissions"
+expect = "[debian-permisos]"
+why = "Cubic empaquetaría un sistema de UID 1000."
+
+[[mutation]]
+name = "debian-permisos: niri no ejecuta la comprobación"
+file = "debian/niri/install-in-chroot.sh"
+find = "bash \"$HERE/check-system-permissions.sh\" /\n"
+replace = ""
+caught_by = "tests.static.test_debian_permissions"
+expect = "[debian-permisos-chroot]"
+why = "La ISO niri se generaría sin la guarda."

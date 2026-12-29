@@ -194,8 +194,8 @@ if [ "$RUN_UPGRADE" -eq 1 ]; then
         mkdir -p "$ota/clave"
         if churros_in_container; then
             minisign -G -W -f -p "$ota/clave/e2e.pub" -s "$ota/clave/e2e.key" >/dev/null
-            CHURROS_RELEASE_SECRET_KEY="$ota/clave/e2e.key" CHURROS_RELEASE_OUT="$PWD/$ota" \
-                bash scripts/build-churros-release.sh x86_64
+            CHURROS_RELEASE_SECRET_KEY="$ota/clave/e2e.key" CHURROS_RELEASE_PUBKEY="$ota/clave/e2e.pub" \
+                CHURROS_RELEASE_OUT="$PWD/$ota" bash scripts/build-churros-release.sh x86_64
         else
             # shellcheck source=scripts/lib/container.sh
             source scripts/lib/container.sh
@@ -203,6 +203,7 @@ if [ "$RUN_UPGRADE" -eq 1 ]; then
             container_ensure_image
             container_run -- minisign -G -W -f -p "$ota/clave/e2e.pub" -s "$ota/clave/e2e.key" >/dev/null
             container_run -e "CHURROS_RELEASE_SECRET_KEY=$ota/clave/e2e.key" \
+                -e "CHURROS_RELEASE_PUBKEY=$ota/clave/e2e.pub" \
                 -e "CHURROS_RELEASE_OUT=/churros/$ota" -- bash scripts/build-churros-release.sh x86_64
         fi
     }

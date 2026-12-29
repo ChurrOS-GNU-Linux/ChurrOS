@@ -73,6 +73,24 @@ install -Dm0644 /etc/skel/.config/wlogout/style.css /etc/wlogout/style.css
 
 fc-cache -f >/dev/null
 
+echo "==> Actualizaciones (snapshot antes de apt, versión y edición)"
+# package-update-indicator avisa en la bandeja y abre gpk-update-viewer; el
+# hook de apt hace un snapshot btrfs antes de cada cambio de paquetes.
+cp -r --no-preserve=ownership "$HERE/updates-rootfs/." /
+chown root:root /usr/local/sbin/churros-apt-snapshot /etc/apt/apt.conf.d/80churros-snapshot
+chmod 0755 /usr/local/sbin/churros-apt-snapshot
+chmod 0644 /etc/apt/apt.conf.d/80churros-snapshot
+VERSION=$(sed -n 's/^ *version: *"\(.*\)"$/\1/p' "$HERE/calamares-branding/branding.desc")
+[ -n "$VERSION" ] || { echo "No encuentro la versión en calamares-branding/branding.desc." >&2; exit 1; }
+printf '%s\n' "$VERSION" > /etc/churros-version
+printf 'niri\n' > /etc/churros-edition
+# Nada se instala solo: ni unattended-upgrades ni actualizaciones automáticas
+# de PackageKit (la base de Debian no las trae; si alguna vez las trajera, se
+# quitan aquí).
+if dpkg-query -W -f='${db:Status-Abbrev}' unattended-upgrades 2>/dev/null | grep -q '^ii'; then
+    apt-get purge -y unattended-upgrades
+fi
+
 echo "==> Fondos"
 install -d /usr/share/churros/wallpapers
 install -m0644 "$HERE"/wallpapers/*.png /usr/share/churros/wallpapers/
@@ -105,6 +123,12 @@ systemctl enable NetworkManager.service bluetooth.service 2>/dev/null || true
 
 echo "==> Comprobación de la config de niri"
 niri validate -c /etc/skel/.config/niri/config.kdl
+
+echo "==> Dueños y setuid del sistema"
+# Una ISO rehecha desde un squashfs extraído sin root sale con todo de UID
+# 1000 y sin setuid (sudo no funciona y el primer usuario es dueño de /usr).
+# Antes de la limpieza, que borra $HERE.
+bash "$HERE/check-system-permissions.sh" /
 
 echo "==> Limpieza"
 apt-get clean

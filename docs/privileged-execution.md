@@ -74,6 +74,7 @@ los llamadores pasan siempre la ruta absoluta canónica.
 | `/usr/bin/pacman` | `-Syu --noconfirm` | `AUTH_ADMIN_KEEP` |
 | `/usr/bin/flatpak` | `update -y` | `AUTH_ADMIN_KEEP` |
 | `/usr/bin/churros-update-utils` | (sin argumentos) | `AUTH_ADMIN_KEEP` |
+| `/usr/bin/churros-update-utils` | `migrate`, `migrate-cancel` ([migración a 2.0](migracion-arch-debian.md); `migrate-check` no pasa por pkexec) | `AUTH_ADMIN_KEEP` |
 | `/usr/local/bin/churros-write-root-config` | `greetd-autologin on\|off` · `lightdm-autologin on\|off` · `regreet-greeting <texto>` · `greeter-set CLAVE=VALOR…` (solo `dim`, `avatar`, `accent`, `clock`, `seconds`, `date`, `clock_size`, cada una con su lista o patrón) | `AUTH_ADMIN_KEEP` |
 | Acción `io.calamares.calamares.pkexec.run` (no es `pkexec` genérico) | sujeto `churros` | `YES` (2) |
 | Cualquier otra cosa | | `NOT_HANDLED` |
@@ -103,7 +104,7 @@ comprueba que cada uno sigue escrito así en el código.
 
 | Llamador | Comandos |
 |----------|----------|
-| `rust/preferences/src/services/update.rs` | `pacman -Syu --noconfirm`, `flatpak update -y`, `churros-update-utils`, `churros-snapshot list --json`, `churros-snapshot create manual`, `churros-snapshot delete <stamp>` |
+| `rust/preferences/src/services/update.rs` | `pacman -Syu --noconfirm`, `flatpak update -y`, `churros-update-utils`, `churros-update-utils migrate`, `churros-update-utils migrate-cancel`, `churros-snapshot list --json`, `churros-snapshot create manual`, `churros-snapshot delete <stamp>` |
 | `archiso/airootfs/usr/local/bin/churros-update-auto` (solo como root: timer de sistema del servidor) | `pacman -Syu --noconfirm`, `flatpak update -y`, `churros-update-utils` |
 | `rust/preferences/src/services/datetime.rs` | `timedatectl set-timezone <tz>`, `timedatectl set-ntp true\|false` |
 | `rust/preferences/src/services/users.rs` | `churros-write-root-config` con las cuatro operaciones |

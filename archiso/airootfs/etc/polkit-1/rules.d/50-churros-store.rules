@@ -33,6 +33,8 @@
 //   /usr/bin/pacman                           -Syu --noconfirm            AUTH_ADMIN_KEEP
 //   /usr/bin/flatpak                          update -y                   AUTH_ADMIN_KEEP
 //   /usr/bin/churros-update-utils             (sin argumentos)            AUTH_ADMIN_KEEP
+//                                             migrate                     AUTH_ADMIN_KEEP (3)
+//                                             migrate-cancel              AUTH_ADMIN_KEEP
 //   /usr/local/bin/churros-write-root-config  greetd-autologin on|off     AUTH_ADMIN_KEEP
 //                                             lightdm-autologin on|off    AUTH_ADMIN_KEEP
 //                                             regreet-greeting <texto>    AUTH_ADMIN_KEEP
@@ -48,6 +50,8 @@
 //     con su lista o patrón cerrado; date_pattern (texto) queda fuera: solo
 //     lo fija configure-greeter-locale al instalar, como root. El fondo de la
 //     pantalla de inicio no pasa por pkexec (tmpfiles.d/churros-greeter.conf).
+// (3) Migración a ChurrOS 2.0 (docs/migracion-arch-debian.md). `migrate-check`
+//     solo lee y Ajustes lo ejecuta sin pkexec, así que no está aquí.
 // (1) `create` rota los snapshots: conserva los 5 más recientes y borra el
 //     resto. Pide contraseña para que un proceso del usuario no pueda
 //     sustituir puntos de restauración sanos por otros ya comprometidos.
@@ -97,7 +101,9 @@ polkit.addRule(function(action, subject) {
             [/^update -y$/, ADMIN_KEEP]
         ],
         "/usr/bin/churros-update-utils": [
-            [null, ADMIN_KEEP]
+            [null, ADMIN_KEEP],
+            [/^migrate$/, ADMIN_KEEP],
+            [/^migrate-cancel$/, ADMIN_KEEP]
         ],
         "/usr/local/bin/churros-write-root-config": [
             // El helper valida el valor por su cuenta; aquí solo se acota

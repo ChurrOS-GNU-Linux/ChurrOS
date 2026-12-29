@@ -168,6 +168,8 @@ Rust y Calamares (con sus módulos) son ELF de la arquitectura con todas sus
 bibliotecas, la sesión de greetd, los usuarios, `pkglist`, los enlaces de
 systemd y `/etc/calamares`.
 
+Con una ISO de ChurrOS 2.0 (Debian, `live/filesystem.squashfs`) solo comprueba, de momento, que la raíz y nada del sistema fuera de `/home`, `/root` y `/tmp` tenga UID o GID de usuario (1000-59999), y que `sudo`, `su`, `passwd` y `pkexec` sean setuid de root (`0 4755`). Lee el squashfs desde dentro de la ISO, sin extraerlo. `churros-live-niri-2.0-alpha.iso` (26 de diciembre de 2026) falla aquí: se rehízo desde un squashfs extraído sin root. La misma comprobación la hace `debian/check-system-permissions.sh` dentro del chroot de Cubic (`tests/static/test_debian_permissions.py`).
+
 `tests/vm/boot_smoke.py` arranca la ISO en QEMU por el camino real (UEFI y
 GRUB, o BIOS y syslinux) y habla con `qemu-guest-agent`, que instalan todas las
 ediciones salvo `pi` (fallo conocido `edition-pkg:pi/aarch64:qemu-guest-agent`).

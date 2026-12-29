@@ -13,6 +13,7 @@ aparte como en `debian/niri`.
 | Polkit | mate-polkit | polkit-gnome no está en trixie; se arranca con `/etc/xdg/autostart` |
 | Fondo | `churros-xfce-wallpaper` (primer inicio) | xfdesktop lo guarda por nombre de salida RandR |
 | Volumen / brillo | plugin pulseaudio / xfce4-power-manager | no se repiten en los atajos |
+| Actualizaciones | package-update-indicator + gpk-update-viewer (PackageKit) | aviso en la bandeja, instala solo si el usuario acepta; snapshot btrfs antes ([actualizaciones-debian.md](../../docs/actualizaciones-debian.md)) |
 | Instalador | Calamares 3.3 de trixie con `branding: churros` | `debian/calamares-branding/` (versión 2.0, slideshow Debian) sobre el estilo de `installer/calamares/branding/churros/`; lo comparten niri y XFCE |
 | Lanzador del instalador | «Install ChurrOS» con `churros-logo` | `debian/calamares-launcher/` reemplaza con `dpkg-divert` el «Install Debian» de calamares-settings-debian (menú e icono del escritorio); `TryExec` lo oculta tras instalar |
 
@@ -36,5 +37,12 @@ branding de Calamares, en `tests/static/test_debian_calamares_branding.py` y
 2. En una terminal del host, desde la raíz del repo:
    `sudo debian/xfce/stage-into-cubic.sh ~/churros-xfce`
 3. En la terminal de Cubic: `bash /root/churros-xfce/install-in-chroot.sh`
+   Al final comprueba dueños y setuid (`check-system-permissions.sh`): si
+   algo del sistema es de un usuario o `sudo` no es setuid de root, para.
 4. Siguiente en Cubic sin tocar la lista de paquetes ni el kernel; compresión
    zstd o xz y Generate. La ISO queda en `~/churros-xfce/`.
+5. Antes de publicarla: `./churros test --iso ~/churros-xfce/<ISO>`.
+
+Nunca rehagas la ISO a partir de un squashfs extraído con `unsquashfs` como
+usuario: sale con todo el sistema de tu UID y sin setuid (así salió
+`churros-live-niri-2.0-alpha.iso`). Cubic extrae como root.

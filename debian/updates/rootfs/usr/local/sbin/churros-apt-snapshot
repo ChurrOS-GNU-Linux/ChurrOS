@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+#
+# churros-apt-snapshot — snapshot btrfs de solo lectura de la raíz antes de
+# que dpkg toque el sistema (ChurrOS 2.0, Debian). Lo llama apt por
+# DPkg::Pre-Invoke (/etc/apt/apt.conf.d/80churros-snapshot): vale para
+# apt, para la ventana de actualizaciones (gpk-update-viewer, PackageKit) y
+# para cualquier otra herramienta que pase por apt.
+#
+# - Sin btrfs (ext4), no hace nada: no hay a dónde volver.
+# - Dentro de un chroot (Cubic, el build de la migración) no hace nada: la
+#   "/" que se ve ahí es la del equipo que construye.
+# - En btrfs, si no puede hacer el snapshot sale con error y apt no instala
+#   nada, como churros-update-utils en ChurrOS 1.x: sin snapshot no hay
+#   vuelta atrás.
+# - Guarda los CHURROS_SNAPSHOT_KEEP (5) más recientes en @snapshots/apt-*,
+#   y no toca los demás (los de ChurrOS 1.x en un equipo migrado).
+#
+# Las funciones se pueden cargar con `source` para probarlas
+# (tests/static/test_debian_updates.py); main solo corre al ejecutarlo.
+
+set -euo pipefail
+export LC_ALL=C
+
+KEEP="${CHURROS_SNAPSHOT_KEEP:-5}"
+TOP=/run/churros-apt-snapshot
+SNAPSHOTS=@snapshots
+PREFIX=apt-
+# Una orden de apt puede llamar a dpkg varias veces: un snapshot basta.
+MIN_INTERVAL=120
+
+in_chroot() {
+    # -t: si no se puede saber, se da por chroot (no se toca nada).
+    if command -v ischroot >/dev/null 2>&1 && ischroot -t; then
+        return 0
+    fi
+    systemd-detect-virt -q --chroot 2>/dev/null
+}
+
+root_device() {
+    local source
+    source="$(findmnt -no SOURCE /)"
+    printf '%s\n' "${source%%\[*}"
+}
+
+# newest_age — segundos desde el snapshot apt- más reciente (vacío si no hay).
+# Por el nombre (apt-AAAAMMDD-HHMMSS): el mtime de un snapshot es el de la
+# raíz de la que se hizo, no la hora del snapshot.
+newest_age() {
+    local newest stamp epoch
+    newest="$(find "$TOP/$SNAPSHOTS" -mindepth 1 -maxdepth 1 -name "${PREFIX}*" -printf '%f\n' 2>/dev/null \
+        | sort | tail -n1)"
+    stamp="${newest#"$PREFIX"}"
+    [[ "$stamp" =~ ^([0-9]{4})([0-9]{2})([0-9]{2})-([0-9]{2})([0-9]{2})([0-9]{2})$ ]] || return 0
+    epoch="$(date -d "${BASH_REMATCH[1]}-${BASH_REMATCH[2]}-${BASH_REMATCH[3]} ${BASH_REMATCH[4]}:${BASH_REMATCH[5]}:${BASH_REMATCH[6]}" +%s)" \
+        || return 0
+    echo $(( $(date +%s) - epoch ))
+}
+
+prune() {
+    local old
+    while IFS= read -r old; do
+        [ -n "$old" ] || continue
+        btrfs subvolume delete "$TOP/$SNAPSHOTS/$old" >/dev/null \
+            || echo "churros-apt-snapshot: no se pudo borrar el snapshot antiguo $old" >&2
+    done < <(find "$TOP/$SNAPSHOTS" -mindepth 1 -maxdepth 1 -name "${PREFIX}*" -printf '%f\n' \
+        | sort | head -n "-$KEEP")
+}
+
+main() {
+    local fsroot name age
+    in_chroot && exit 0
+    [ "$(findmnt -no FSTYPE / 2>/dev/null)" = btrfs ] || exit 0
+    fsroot="$(findmnt -no FSROOT /)"
+
+    mkdir -p "$TOP"
+    if ! mountpoint -q "$TOP"; then
+        mount -o subvolid=5 "$(root_device)" "$TOP" \
+            || { echo "churros-apt-snapshot: no se pudo montar btrfs; no se instala nada" >&2; exit 1; }
+    fi
+    trap 'umount "$TOP" 2>/dev/null || true' EXIT
+
+    if [ ! -d "$TOP/$SNAPSHOTS" ]; then
+        btrfs subvolume create "$TOP/$SNAPSHOTS" >/dev/null \
+            || { echo "churros-apt-snapshot: no se pudo crear $SNAPSHOTS; no se instala nada" >&2; exit 1; }
+    fi
+    age="$(newest_age)"
+    if [ -n "$age" ] && [ "$age" -lt "$MIN_INTERVAL" ]; then
+        exit 0
+    fi
+
+    name="${PREFIX}$(date +%Y%m%d-%H%M%S)"
+    echo "churros-apt-snapshot: snapshot de / en $SNAPSHOTS/$name antes de cambiar paquetes"
+    btrfs subvolume snapshot -r "$TOP${fsroot%/}" "$TOP/$SNAPSHOTS/$name" >/dev/null \
+        || { echo "churros-apt-snapshot: no se pudo crear el snapshot (¿disco lleno?); no se instala nada" >&2; exit 1; }
+    prune
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+    main "$@"
+fi

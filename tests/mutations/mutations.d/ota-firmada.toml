@@ -1,0 +1,47 @@
+# Ninguna actualización sale sin una firma que verifique con la clave de los
+# equipos: ni del build, ni de upload-release.py, ni por --file.
+
+[[mutation]]
+name = "ota-firmada: la subida no verifica la firma"
+file = "scripts/upload-release.py"
+find = "    if result.returncode != 0 or f\"Trusted comment: {comment}\" not in result.stdout:"
+replace = "    if False:"
+caught_by = "tests.static.test_upload_release"
+expect = "[ota-firmada]"
+why = "Se publicaría un updates.json firmado con otra clave, cambiado o sin firma."
+
+[[mutation]]
+name = "ota-firmada: la subida acepta cualquier comentario de confianza"
+file = "scripts/upload-release.py"
+find = "    if result.returncode != 0 or f\"Trusted comment: {comment}\" not in result.stdout:"
+replace = "    if result.returncode != 0:"
+caught_by = "tests.static.test_upload_release"
+expect = "[ota-firmada]"
+why = "Un manifiesto de migración (u otro fichero firmado) saldría como updates.json."
+
+[[mutation]]
+name = "ota-firmada: la subida no compara el bundle con el manifiesto"
+file = "scripts/upload-release.py"
+find = "        elif sha256_file(path) != entry.get(\"sha256\"):"
+replace = "        elif False:"
+caught_by = "tests.static.test_upload_release"
+expect = "[ota-firmada]"
+why = "Saldría un bundle distinto del firmado: los equipos lo rechazarían por sha256 a mitad de actualizar."
+
+[[mutation]]
+name = "ota-firmada: --file sube manifiestos y firmas"
+file = "scripts/upload-release.py"
+find = "def protected_file(name: str) -> bool:\n    return bool(PROTECTED_NAMES.match(name))"
+replace = "def protected_file(name: str) -> bool:\n    return False"
+caught_by = "tests.static.test_upload_release"
+expect = "[ota-firmada]"
+why = "Con --file se podía publicar un updates.json o migration.json sin comprobar su firma."
+
+[[mutation]]
+name = "ota-firmada: el build no comprueba su propia firma"
+file = "scripts/build-churros-release.sh"
+find = "if ! minisign -V -p \"$PUBKEY\" -m \"$ARCH_OUT/updates.json\" -x \"$ARCH_OUT/updates.json.minisig\" >/dev/null; then"
+replace = "if false; then"
+caught_by = "tests.static.test_release_bundle"
+expect = "[ota-firmada]"
+why = "Firmado con otra clave privada, el build dejaba un manifiesto listo para subir que ningún equipo aceptaría."
